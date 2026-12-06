@@ -8,9 +8,9 @@
 // scenes (A, B and an empty one) and a private copy of one of the user's transitions, chosen in the
 // panel by name or, with Follow Program, the one chosen in OBS's transitions; the copy follows its
 // settings. TAKE starts the transition to the scene of the cue ready, Clear to the empty one. The
-// duration is OBS's, read at every TAKE. The transition mixes the two decks' audio too, so a TAKE
-// over a cue on air is an audio and video crossfade with Fade, a cut with Cut, a flight with
-// FlyingLayers.
+// duration is OBS's, read at every TAKE. The audio follows it: the deck leaving fades out and the
+// one coming in fades in over the same duration (none with Cut); both are heard through the
+// CuePlayer source (deck-mixer.hpp).
 //
 // Each of A and B is a deck: one private media source (OBS's own ffmpeg_source) with the cue's file,
 // sized by the scene item's bounds (so FlyingLayers sees a real layer), and a private envelope filter
@@ -87,6 +87,9 @@ private:
 		bool armed = false;   // Paused on its In point.
 		bool playOnArm = false; // TAKE before it was armed: plays from the In point once it starts.
 		bool ended = false;   // cueEnded already sent.
+		int64_t takeMs = 0;   // The audio crossfade of its last TAKE.
+		bool repaused = false; // Paused again after its arming: logged once.
+		uint64_t armedAt = 0;  // os_gettime_ns() when it was armed.
 	};
 
 	bool ensure();
@@ -101,7 +104,11 @@ private:
 	void load(Deck &deck, const Cue &cue);
 	void unload(Deck &deck);
 	void fit(Deck &deck);
-	void startEnvelope(Deck &deck, qint64 fromMs);
+	void startEnvelope(Deck &deck, qint64 fromMs, int64_t takeMs = 0);
+	int indexOf(const Deck &deck) const;
+	// Which decks the CuePlayer source is heard from: the one on air, and the one leaving.
+	void updateLive();
+	int64_t takeFadeMs() const;
 	void transitionTo(obs_source_t *destination);
 	void tick();
 

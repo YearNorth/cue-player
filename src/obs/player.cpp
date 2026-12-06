@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2026 YearNorth
 #include "obs/player.hpp"
+#include "obs/deck-mixer.hpp"
 #include "obs/envelope-filter.hpp"
 #include "obs/player-source.hpp"
 
 #include <obs-frontend-api.h>
 #include <obs-module.h>
+#include <util/platform.h>
 
 #include <cmath>
+#include <cstring>
 
 namespace cueplayer {
 
@@ -207,7 +210,9 @@ void Player::load(Deck &deck, const Cue &cue)
 		deck.media = obs_source_create_private("ffmpeg_source", name.constData(), settings);
 		if (deck.media) {
 			deck.item = obs_scene_add(deck.scene, deck.media);
-			deck.filter = envelope::attach(deck.media);
+			// Heard only through the CuePlayer source (deck-mixer.hpp), never on its own.
+			deck.filter = envelope::attach(deck.media, indexOf(deck));
+			obs_source_set_audio_mixers(deck.media, 0);
 		}
 	} else {
 		obs_source_update(deck.media, settings);
@@ -218,14 +223,36 @@ void Player::load(Deck &deck, const Cue &cue)
 	deck.armed = false;
 	deck.playOnArm = false;
 	deck.ended = false;
+	deck.repaused = false;
 	fit(deck);
 	blog(LOG_INFO, "[cue-player] loaded cue %s: %s", cue.number.toUtf8().constData(), cue.path.toUtf8().constData());
+}
+
+int Player::indexOf(const Deck &deck) const
+{
+	return &deck == &a_ ? 0 : 1;
+}
+
+void Player::updateLive()
+{
+	const Deck *onAir = const_cast<Player *>(this)->onAirDeck();
+	for (const Deck *d : {&a_, &b_})
+		mixer::setLive(indexOf(*d), d->loaded && (d == onAir || d == leaving_));
+}
+
+int64_t Player::takeFadeMs() const
+{
+	// The TAKE's audio crossfade lasts as the transition; none with Cut.
+	if (!transition_ || std::strcmp(obs_source_get_id(transition_), "cut_transition") == 0)
+		return 0;
+	return qMax(0, obs_frontend_get_transition_duration());
 }
 
 void Player::unload(Deck &deck)
 {
 	if (deck.media && deck.loaded)
 		obs_source_media_stop(deck.media);
+	mixer::setLive(indexOf(deck), false);
 	deck.loaded = false;
 	deck.armed = false;
 	deck.playOnArm = false;
@@ -249,7 +276,7 @@ void Player::fit(Deck &deck)
 	obs_sceneitem_set_bounds(deck.item, &bounds);
 }
 
-void Player::startEnvelope(Deck &deck, qint64 fromMs)
+void Player::startEnvelope(Deck &deck, qint64 fromMs, int64_t takeMs)
 {
 	const qint64 duration = deck.media ? obs_source_media_get_duration(deck.media) : 0;
 	const qint64 out = deck.cue.outMs > 0 ? deck.cue.outMs : duration;
@@ -259,6 +286,7 @@ void Player::startEnvelope(Deck &deck, qint64 fromMs)
 	e.lengthMs = out > deck.cue.inMs ? out - deck.cue.inMs : 0;
 	e.fadeInMs = deck.cue.fadeInMs;
 	e.fadeOutMs = deck.cue.fadeOutMs;
+	e.takeMs = takeMs;
 	envelope::set(deck.filter, e);
 }
 
@@ -293,6 +321,7 @@ void Player::take(const Cue &cue)
 		if (leaving_)
 			unload(*leaving_);
 		leaving_ = nullptr;
+		updateLive();
 	}
 	hasPending_ = false;
 	if (Deck *now = onAirDeck(); now && now->cue.id == cue.id) {
@@ -304,8 +333,9 @@ void Player::take(const Cue &cue)
 		load(deck, cue);
 	deck.cue = cue;
 	deck.ended = false;
+	deck.takeMs = takeFadeMs();
 	if (deck.armed) {
-		startEnvelope(deck, 0);
+		startEnvelope(deck, 0, deck.takeMs);
 		obs_source_media_play_pause(deck.media, false);
 	} else {
 		deck.playOnArm = true;
@@ -396,9 +426,13 @@ void Player::transitionTo(obs_source_t *destination)
 		if (leaving_)
 			unload(*leaving_);
 		leaving_ = nullptr;
+		updateLive();
 		return;
 	}
+	if (leaving_)
+		envelope::fadeAway(leaving_->filter, takeFadeMs());
 	transitioning_ = true;
+	updateLive();
 	Q_EMIT transitionStarted();
 }
 
@@ -448,6 +482,8 @@ qint64 Player::durationMs(const QString &cueId) const
 
 void Player::tick()
 {
+	mixer::pump();
+
 	// Arming: a media just loaded plays as soon as it opens; it is paused on its In point then.
 	for (Deck *d : {&a_, &b_}) {
 		if (!d->loaded || d->armed)
@@ -456,13 +492,33 @@ void Player::tick()
 			continue;
 		if (d->cue.inMs > 0)
 			obs_source_media_set_time(d->media, d->cue.inMs);
+		const bool plays = d->playOnArm;
 		if (d->playOnArm) {
 			d->playOnArm = false;
-			startEnvelope(*d, 0);
+			startEnvelope(*d, 0, d->takeMs);
 		} else {
 			obs_source_media_play_pause(d->media, true);
 		}
 		d->armed = true;
+		d->armedAt = os_gettime_ns();
+		blog(LOG_INFO, "[cue-player] armed cue %s%s", d->cue.number.toUtf8().constData(),
+		     plays ? " (on air)" : " (paused on its In point)");
+	}
+	// A ready deck stays still: a media that went on playing after its pause (ffmpeg_source can
+	// miss a pause asked just as it starts) is paused again on its In point.
+	for (Deck *d : {&a_, &b_}) {
+		if (!d->loaded || !d->armed || d == onAirDeck() || d == leaving_)
+			continue;
+		if (os_gettime_ns() - d->armedAt < 500'000'000) // OBS's media state follows the pause a moment later.
+			continue;
+		if (obs_source_media_get_state(d->media) != OBS_MEDIA_STATE_PLAYING)
+			continue;
+		obs_source_media_play_pause(d->media, true);
+		obs_source_media_set_time(d->media, d->cue.inMs);
+		if (!d->repaused)
+			blog(LOG_INFO, "[cue-player] cue %s ready was playing: paused again on its In point",
+			     d->cue.number.toUtf8().constData());
+		d->repaused = true;
 	}
 
 	// The end of a transition: the destination alone, the deck that left is free again.
@@ -472,6 +528,7 @@ void Player::tick()
 		if (leaving_)
 			unload(*leaving_);
 		leaving_ = nullptr;
+		updateLive();
 		if (hasPending_) {
 			hasPending_ = false;
 			prepare(pending_);
@@ -535,6 +592,7 @@ void Player::shutdown()
 	}
 	destination_ = nullptr;
 	transitioning_ = false;
+	mixer::reset();
 }
 
 } // namespace cueplayer

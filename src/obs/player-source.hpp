@@ -4,14 +4,14 @@
 // QuickOverlay's and TimeManager's. It draws the Player's private transition, so the cue on air goes
 // wherever the scene goes: OBS's Program, and with EasyMatrix the outputs whose scene contains it.
 //
-// Unlike those two it carries audio: the transition's, which mixes the two decks. So the source has
-// its own channel in OBS's audio mixer, as a media source, and is heard when it is in OBS's mix.
-// The same source in more scenes (Add Existing) is one player and one audio.
+// Unlike those two it carries audio, as a Media Source does: the decks' sound comes out of it
+// (deck-mixer.hpp), so it has its own channel in OBS's audio mixer (meter, volume, mute,
+// monitoring) and is heard when it is in OBS's mix. The same source in more scenes (Add Existing)
+// is one channel; a second CuePlayer source is a second channel with the same sound, as two Media
+// Sources of the same file.
 //
 // It does not declare OBS_SOURCE_CONTROLLABLE_MEDIA: EasyMatrix's TAKE and OBS's media controls
 // must not pause or restart the Player behind CuePlayer's back.
-//
-// Prototype: one Player, so no Player to choose in the properties yet.
 #pragma once
 
 #include <obs.h>
@@ -19,14 +19,15 @@
 namespace cueplayer::playersource {
 
 inline constexpr const char *id = "cue_player_source";
-// The source's setting: whether it gives the Player's audio (on by default).
-inline constexpr const char *audioSetting = "audio";
 
 void registerSource();
-// The transition the sources draw and play, or null. Held weakly: a source never keeps it alive;
-// the render and audio threads may read it while the UI thread changes it.
+// The transition the sources draw, or null. Held weakly: a source never keeps it alive; the render
+// thread may read it while the UI thread changes it. The sources that are shown get the new one as
+// an active child, so it is shown and active as a scene's would be.
 void setTransition(obs_source_t *transition);
 // The Player's size: what the sources report as their own.
 void setSize(uint32_t width, uint32_t height);
+// The Player's audio, out of every CuePlayer source. From the mixer, on OBS's audio threads.
+void outputAudio(const obs_source_audio *audio);
 
 } // namespace cueplayer::playersource

@@ -82,6 +82,16 @@ void PlayerController::editCue(const Cue &cue)
 	Q_EMIT configurationChanged();
 }
 
+void PlayerController::editCues(const QStringList &ids, const std::function<void(Cue &)> &change)
+{
+	for (const QString &id : ids)
+		if (const Cue *c = rundown_.cue(id)) {
+			Cue edited = *c;
+			change(edited);
+			editCue(edited);
+		}
+}
+
 void PlayerController::setTransition(const QString &name)
 {
 	if (rundown_.transition == name)

@@ -12,6 +12,8 @@
 #include <QObject>
 #include <QPointer>
 
+#include <functional>
+
 namespace cueplayer {
 
 class Player;
@@ -32,6 +34,8 @@ public:
 	void moveCue(const QString &id, int index);
 	// A cue's edits (the Inspector): the same cue, by its id.
 	void editCue(const Cue &cue);
+	// The same change to several cues (the Scaletta's selection).
+	void editCues(const QStringList &ids, const std::function<void(Cue &)> &change);
 	void setTransition(const QString &name);
 
 	// On air.

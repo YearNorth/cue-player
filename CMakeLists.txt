@@ -73,8 +73,12 @@ add_library(cue-player MODULE
   src/controller/player-controller.cpp src/controller/player-controller.hpp
   src/obs/player.cpp src/obs/player.hpp
   src/obs/player-source.cpp src/obs/player-source.hpp
+  src/obs/deck-mixer.cpp src/obs/deck-mixer.hpp
   src/obs/envelope-filter.cpp src/obs/envelope-filter.hpp
   src/obs/locale.cpp
+  src/ui/about.cpp src/ui/about.hpp
+  src/ui/cue-table.cpp src/ui/cue-table.hpp
+  src/ui/look.cpp src/ui/look.hpp
   src/ui/player-dock.cpp src/ui/player-dock.hpp)
 target_include_directories(cue-player PRIVATE src)
 # The words the user reads, built into the plugin (src/obs/locale.cpp), as TimeManager.
