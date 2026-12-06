@@ -47,6 +47,9 @@ public:
 	void selectNext();
 	void selectPrevious();
 	void take();
+	// Whether TAKE has something to put on air: a cue ready that is not the one on air already (the
+	// cue on air takes its changes at once). Greyed otherwise, as QuickOverlay's and TimeManager's.
+	bool canTake() const;
 	void clear();
 	void stop();
 	void togglePause();

@@ -440,7 +440,7 @@ void PlayerDock::refresh()
 		list_->setCurrentRow(rundown.indexOf(rundown.ready));
 	}
 	const bool onAir = !rundown.onAir.isEmpty();
-	take_->setEnabled(rundown.cue(rundown.ready) != nullptr);
+	take_->setEnabled(controller_->canTake());
 	clear_->setEnabled(onAir);
 	restart_->setEnabled(onAir);
 	const int ready = rundown.indexOf(rundown.ready);

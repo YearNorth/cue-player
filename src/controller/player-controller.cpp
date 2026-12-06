@@ -181,11 +181,16 @@ void PlayerController::selectPrevious()
 		select(previous);
 }
 
+bool PlayerController::canTake() const
+{
+	return player_ && rundown_.cue(rundown_.ready) && rundown_.ready != rundown_.onAir;
+}
+
 void PlayerController::take()
 {
-	const Cue *c = rundown_.cue(rundown_.ready);
-	if (!c || !player_)
+	if (!canTake())
 		return;
+	const Cue *c = rundown_.cue(rundown_.ready);
 	const Cue cue = *c;
 	blog(LOG_INFO, "[cue-player] TAKE cue %s (%s)", cue.number.toUtf8().constData(), cue.name.toUtf8().constData());
 	player_->take(cue);
