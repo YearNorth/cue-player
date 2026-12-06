@@ -2,8 +2,14 @@
 // Copyright (C) 2026 YearNorth
 #include "controller/player-controller.hpp"
 #include "obs/player.hpp"
+#include "platform/media-probe.hpp"
 
 #include <obs-module.h>
+
+#include <QPointer>
+
+#include <QCoreApplication>
+#include <thread>
 
 namespace cueplayer {
 
@@ -12,8 +18,10 @@ PlayerController::PlayerController(QObject *parent) : QObject(parent) {}
 void PlayerController::setPlayer(Player *player)
 {
 	player_ = player;
-	if (player_)
+	if (player_) {
 		connect(player_, &Player::cueEnded, this, &PlayerController::cueEnded);
+		connect(player_, &Player::durationKnown, this, &PlayerController::setDuration);
+	}
 }
 
 void PlayerController::loadRundown(const Rundown &rundown)
@@ -24,7 +32,52 @@ void PlayerController::loadRundown(const Rundown &rundown)
 		player_->setTransitionName(rundown_.transition);
 	}
 	prepareReady();
+	probeDurations();
 	Q_EMIT stateChanged();
+}
+
+void PlayerController::probeDurations()
+{
+	QVector<QPair<QString, QString>> files; // Cue id, path.
+	for (const Cue &c : rundown_.cues)
+		if (c.durationMs <= 0)
+			files.append({c.id, c.path});
+	if (files.isEmpty())
+		return;
+	QPointer<PlayerController> self(this);
+	std::thread([self, files] {
+		for (const auto &[id, path] : files) {
+			const qint64 ms = probe::durationMs(path);
+			if (ms <= 0)
+				continue;
+			QMetaObject::invokeMethod(QCoreApplication::instance(), [self, id = id, ms] {
+				if (self)
+					self->setDuration(id, ms);
+			});
+		}
+	}).detach();
+}
+
+void PlayerController::setDuration(const QString &id, qint64 ms)
+{
+	Cue *c = rundown_.cue(id);
+	if (!c || ms <= 0 || c->durationMs == ms)
+		return;
+	c->durationMs = ms;
+	Q_EMIT stateChanged();
+	Q_EMIT configurationChanged();
+}
+
+void PlayerController::duplicateCue(const QString &id)
+{
+	const Cue *c = rundown_.cue(id);
+	if (!c)
+		return;
+	Cue copy = *c;
+	copy.id = newCueId();
+	rundown_.cues.insert(rundown_.indexOf(id) + 1, copy);
+	Q_EMIT stateChanged();
+	Q_EMIT configurationChanged();
 }
 
 void PlayerController::prepareReady()
@@ -43,6 +96,7 @@ void PlayerController::addFiles(const QStringList &paths)
 	rundown_.addFiles(paths);
 	if (!wasReady)
 		prepareReady();
+	probeDurations();
 	Q_EMIT stateChanged();
 	Q_EMIT configurationChanged();
 }

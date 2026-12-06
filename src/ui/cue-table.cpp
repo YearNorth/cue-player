@@ -193,7 +193,8 @@ QByteArray signature(const Rundown &r)
 		s += '\x1c' + c.id.toUtf8() + '\x1f' + c.number.toUtf8() + '\x1f' + c.name.toUtf8() + '\x1f' + c.path.toUtf8() +
 		     '\x1f' + QByteArray::number(c.inMs) + '\x1f' + QByteArray::number(c.outMs) + '\x1f' +
 		     QByteArray::number(c.fadeInMs) + '\x1f' + QByteArray::number(c.fadeOutMs) + '\x1f' +
-		     QByteArray::number(c.gainDb) + '\x1f' + endActionKey(c.end).toUtf8();
+		     QByteArray::number(c.gainDb) + '\x1f' + endActionKey(c.end).toUtf8() + '\x1f' +
+		     QByteArray::number(c.durationMs);
 	return s;
 }
 
@@ -370,9 +371,14 @@ QPushButton:disabled { color: #6e7180; background: #292a31; border-color: #36384
 		case OutColumn:
 		case FadeInColumn:
 		case FadeOutColumn: {
-			// Out: empty, 0 or the word shown for it means the end of the file.
+			// Out: empty, 0, the word for it or the file's length itself means the end of the file.
 			const bool end = column == OutColumn && value.trimmed() == text("Table.OutEnd");
-			const qint64 ms = end ? 0 : parseTime(value);
+			qint64 ms = end ? 0 : parseTime(value);
+			if (column == OutColumn && ms > 0) {
+				const Cue *c = controller_->rundown().cue(id);
+				if (c && c->durationMs > 0 && ms >= c->durationMs - 10)
+					ms = 0;
+			}
 			if (ms < 0) {
 				error = text("Table.Invalid.Time");
 				break;
@@ -500,7 +506,13 @@ void CueTable::rebuild()
 		file->setToolTip(QFileInfo::exists(c.path) ? c.path : text("Table.Missing.Tip").arg(c.path));
 		table_->setItem(row, FileColumn, file);
 		table_->setItem(row, InColumn, new QTableWidgetItem(timeText(c.inMs)));
-		table_->setItem(row, OutColumn, new QTableWidgetItem(c.outMs > 0 ? timeText(c.outMs) : text("Table.OutEnd")));
+		// Out: its time in the file; at the end of the file, the file's length (as soon as it is read).
+		auto *out = new QTableWidgetItem(c.outMs > 0 ? timeText(c.outMs)
+						 : c.durationMs > 0 ? timeText(c.durationMs)
+								    : text("Table.OutEnd"));
+		if (c.outMs <= 0)
+			out->setToolTip(text("Table.OutEnd.Tip"));
+		table_->setItem(row, OutColumn, out);
 		table_->setItem(row, FadeInColumn, new QTableWidgetItem(timeText(c.fadeInMs)));
 		table_->setItem(row, FadeOutColumn, new QTableWidgetItem(timeText(c.fadeOutMs)));
 		table_->setItem(row, GainColumn, new QTableWidgetItem(gainText(c.gainDb)));
@@ -599,8 +611,11 @@ void CueTable::showCellMenu(const QPoint &at)
 	const QString id = cueAt(row);
 	QMenu menu(this);
 	menu.setStyleSheet(look::styleSheet());
+	// As TimeManager's Scaletta: new cues, the row's commands, Delete apart.
 	connect(menu.addAction(text("Menu.Add")), &QAction::triggered, this, &CueTable::addFiles);
 	if (!id.isEmpty()) {
+		connect(menu.addAction(text("Menu.Duplicate")), &QAction::triggered, controller_,
+			[c = controller_, id] { c->duplicateCue(id); });
 		auto *up = menu.addAction(text("Menu.MoveUp"));
 		up->setEnabled(row > 0);
 		connect(up, &QAction::triggered, controller_, [c = controller_, id, row] { c->moveCue(id, row - 1); });

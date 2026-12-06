@@ -214,9 +214,13 @@ void Player::load(Deck &deck, const Cue &cue)
 			deck.filter = envelope::attach(deck.media, indexOf(deck));
 			obs_source_set_audio_mixers(deck.media, 0);
 		}
+	} else if (deck.path == cue.path) {
+		// The same file: OBS keeps it as it is, stopped; it starts again from the top.
+		obs_source_media_restart(deck.media);
 	} else {
 		obs_source_update(deck.media, settings);
 	}
+	deck.path = cue.path;
 	obs_data_release(settings);
 	deck.cue = cue;
 	deck.loaded = deck.media != nullptr;
@@ -224,6 +228,7 @@ void Player::load(Deck &deck, const Cue &cue)
 	deck.playOnArm = false;
 	deck.ended = false;
 	deck.repaused = false;
+	deck.durationSent = false;
 	fit(deck);
 	blog(LOG_INFO, "[cue-player] loaded cue %s: %s", cue.number.toUtf8().constData(), cue.path.toUtf8().constData());
 }
@@ -483,6 +488,15 @@ qint64 Player::durationMs(const QString &cueId) const
 void Player::tick()
 {
 	mixer::pump();
+
+	for (Deck *d : {&a_, &b_})
+		if (d->loaded && !d->durationSent) {
+			const int64_t ms = obs_source_media_get_duration(d->media);
+			if (ms > 0) {
+				d->durationSent = true;
+				Q_EMIT durationKnown(d->cue.id, ms);
+			}
+		}
 
 	// Arming: a media just loaded plays as soon as it opens; it is paused on its In point then.
 	for (Deck *d : {&a_, &b_}) {

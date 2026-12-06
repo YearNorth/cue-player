@@ -44,7 +44,7 @@ EndAction endActionFromKey(const QString &key)
 bool Cue::operator==(const Cue &o) const
 {
 	return id == o.id && number == o.number && name == o.name && path == o.path && inMs == o.inMs &&
-	       outMs == o.outMs && fadeInMs == o.fadeInMs && fadeOutMs == o.fadeOutMs && gainDb == o.gainDb &&
+	       outMs == o.outMs && fadeInMs == o.fadeInMs && fadeOutMs == o.fadeOutMs && gainDb == o.gainDb && durationMs == o.durationMs &&
 	       end == o.end;
 }
 
@@ -152,6 +152,8 @@ QByteArray Rundown::toJson() const
 		o[QStringLiteral("fadeInMs")] = double(c.fadeInMs);
 		o[QStringLiteral("fadeOutMs")] = double(c.fadeOutMs);
 		o[QStringLiteral("gainDb")] = c.gainDb;
+		if (c.durationMs > 0)
+			o[QStringLiteral("durationMs")] = double(c.durationMs);
 		o[QStringLiteral("end")] = endActionKey(c.end);
 		list.append(o);
 	}
@@ -185,6 +187,7 @@ Rundown Rundown::fromJson(const QByteArray &json)
 		c.fadeInMs = qMax<qint64>(0, qint64(o.value(QStringLiteral("fadeInMs")).toDouble()));
 		c.fadeOutMs = qMax<qint64>(0, qint64(o.value(QStringLiteral("fadeOutMs")).toDouble()));
 		c.gainDb = o.value(QStringLiteral("gainDb")).toDouble();
+		c.durationMs = qMax<qint64>(0, qint64(o.value(QStringLiteral("durationMs")).toDouble()));
 		c.end = endActionFromKey(o.value(QStringLiteral("end")).toString());
 		r.cues.append(c);
 	}

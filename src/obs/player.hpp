@@ -74,6 +74,8 @@ public:
 Q_SIGNALS:
 	// The cue on air reached its Out point, or the end of its file.
 	void cueEnded(const QString &cueId);
+	// A loaded cue's file length, as OBS reads it.
+	void durationKnown(const QString &cueId, qint64 ms);
 	void transitionStarted();
 
 private:
@@ -90,6 +92,8 @@ private:
 		int64_t takeMs = 0;   // The audio crossfade of its last TAKE.
 		bool repaused = false; // Paused again after its arming: logged once.
 		uint64_t armedAt = 0;  // os_gettime_ns() when it was armed.
+		QString path;          // The file its media has open.
+		bool durationSent = false;
 	};
 
 	bool ensure();

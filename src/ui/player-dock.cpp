@@ -5,6 +5,7 @@
 #include "controller/player-controller.hpp"
 #include "obs/player.hpp"
 #include "ui/about.hpp"
+#include "ui/cue-dialog.hpp"
 #include "ui/cue-table.hpp"
 #include "ui/look.hpp"
 
@@ -478,8 +479,12 @@ void PlayerDock::showMenu(const QPoint &at)
 	const QString id = row ? row->data(kIdRole).toString() : QString();
 	QMenu menu(this);
 	menu.setStyleSheet(look::styleSheet());
-	// As TimeManager's: the cue's commands, new cues and the Scaletta; Delete apart.
+	// As QuickOverlay's and TimeManager's: the cue's commands, new cues and the Scaletta; Delete
+	// apart.
 	if (!id.isEmpty()) {
+		connect(menu.addAction(text("Menu.Edit")), &QAction::triggered, this, [this, id] { editCue(id); });
+		connect(menu.addAction(text("Menu.Duplicate")), &QAction::triggered, controller_,
+			[c = controller_, id] { c->duplicateCue(id); });
 		const int index = list_->row(row);
 		auto *up = menu.addAction(text("Menu.MoveUp"));
 		up->setEnabled(index > 0);
@@ -500,6 +505,18 @@ void PlayerDock::showMenu(const QPoint &at)
 		connect(remove, &QAction::triggered, this, [this, id] { removeCue(id); });
 	}
 	menu.exec(list_->viewport()->mapToGlobal(at));
+}
+
+void PlayerDock::editCue(const QString &id)
+{
+	if (!controller_)
+		return;
+	const Cue *c = controller_->rundown().cue(id);
+	if (!c)
+		return;
+	CueDialog dialog(*c, text("Cue.Edit.Title"), this);
+	if (dialog.exec() == QDialog::Accepted && controller_)
+		controller_->editCue(dialog.cue());
 }
 
 void PlayerDock::addFiles()

@@ -77,6 +77,7 @@ add_library(cue-player MODULE
   src/obs/envelope-filter.cpp src/obs/envelope-filter.hpp
   src/obs/locale.cpp
   src/ui/about.cpp src/ui/about.hpp
+  src/ui/cue-dialog.cpp src/ui/cue-dialog.hpp
   src/ui/cue-table.cpp src/ui/cue-table.hpp
   src/ui/look.cpp src/ui/look.hpp
   src/ui/player-dock.cpp src/ui/player-dock.hpp)
@@ -88,6 +89,16 @@ target_link_libraries(cue-player PRIVATE cp-model OBS::libobs OBS::obs-frontend-
 target_compile_definitions(cue-player PRIVATE QT_NO_KEYWORDS
   CUEPLAYER_VERSION="${PROJECT_VERSION}" CUEPLAYER_TESTED_OBS="${CUEPLAYER_TESTED_OBS}")
 set_target_properties(cue-player PROPERTIES PREFIX "")
+# A file's length for the Scaletta, with the system's own media framework (src/platform).
+target_sources(cue-player PRIVATE src/platform/media-probe.hpp)
+if(APPLE)
+  enable_language(OBJCXX)
+  target_sources(cue-player PRIVATE src/platform/media-probe-mac.mm)
+  target_link_libraries(cue-player PRIVATE "-framework AVFoundation" "-framework CoreMedia" "-framework Foundation")
+else()
+  target_sources(cue-player PRIVATE src/platform/media-probe-win.cpp)
+  target_link_libraries(cue-player PRIVATE mfplat mfreadwrite mfuuid propsys ole32)
+endif()
 
 if(APPLE)
   # OBS reads the module's data (locale/) from the bundle's Resources folder.

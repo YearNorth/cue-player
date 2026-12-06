@@ -37,6 +37,7 @@ struct Cue {
 	qint64 fadeOutMs = 0;
 	double gainDb = 0.0;
 	EndAction end = EndAction::Stop;
+	qint64 durationMs = 0; // The file's length, once read; 0: not known yet.
 
 	bool operator==(const Cue &o) const;
 	bool operator!=(const Cue &o) const { return !(*this == o); }

@@ -45,6 +45,7 @@ private:
 	void showMenu(const QPoint &at);
 	void showAbout();
 	void addFiles();
+	void editCue(const QString &id);
 	void removeCue(const QString &id);
 	CueTable *showTable(); // The Scaletta, opened or brought to the front.
 

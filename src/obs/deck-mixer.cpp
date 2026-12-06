@@ -16,8 +16,14 @@ namespace cueplayer::mixer {
 
 namespace {
 
-// A deck that sent nothing for this long no longer holds the mix back.
-constexpr uint64_t kSilentAfterNs = 80'000'000;
+// A deck that sent nothing for this long no longer holds the mix back: short, as what waits for it
+// reaches OBS late, and late audio makes OBS add audio buffering (a delay on the whole mix).
+constexpr uint64_t kSilentAfterNs = 50'000'000;
+// A media's timestamps wander by a few milliseconds from one piece of audio to the next. Within
+// this much the piece is taken as following the last one, as OBS does (TS_SMOOTHING_THRESHOLD):
+// placed exactly on its timestamp it would overlap the last piece (doubled samples, a crackle) or
+// leave a hole (a click).
+constexpr uint64_t kSmoothingNs = 70'000'000;
 // Timestamps further than this from the mix start it again (a seek, a restart).
 constexpr uint64_t kJumpNs = 1'000'000'000;
 
@@ -25,6 +31,7 @@ struct DeckState {
 	bool live = false;
 	uint64_t end = 0;      // Timestamp after the last sample it sent.
 	uint64_t lastPush = 0; // os_gettime_ns() when it sent it.
+	uint64_t nextTs = 0;   // Where the next piece goes when it follows on; 0: none yet.
 };
 
 std::mutex mutex;
@@ -112,6 +119,9 @@ void push(int index, uint8_t *const *data, uint32_t frames, uint64_t ts)
 		return;
 	const uint32_t rate = sampleRate();
 	const size_t channels = channelCount();
+	if (deck.nextTs && (ts > deck.nextTs ? ts - deck.nextTs : deck.nextTs - ts) < kSmoothingNs)
+		ts = deck.nextTs;
+	deck.nextTs = ts + framesToNs(frames, rate);
 	const uint64_t accEnd = headTs + framesToNs(accFrames, rate);
 	if (headTs && (ts + kJumpNs < headTs || ts > accEnd + kJumpNs))
 		flushAll();

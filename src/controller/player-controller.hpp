@@ -37,6 +37,10 @@ public:
 	// The same change to several cues (the Scaletta's selection).
 	void editCues(const QStringList &ids, const std::function<void(Cue &)> &change);
 	void setTransition(const QString &name);
+	// A file's length, read by the probe or by the deck: saved with the cue, for the Scaletta.
+	void setDuration(const QString &id, qint64 ms);
+	// Another cue with the same file and the same edits, after it.
+	void duplicateCue(const QString &id);
 
 	// On air.
 	void select(const QString &id); // Ready for TAKE: a click in the Rundown.
@@ -57,6 +61,8 @@ Q_SIGNALS:
 private:
 	void cueEnded(const QString &id);
 	void prepareReady();
+	// The lengths not known yet are read away from the UI thread.
+	void probeDurations();
 
 	Rundown rundown_;
 	QPointer<Player> player_;
