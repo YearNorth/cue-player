@@ -20,6 +20,7 @@
 #pragma once
 
 #include "model/rundown.hpp"
+#include "obs/deck-mixer.hpp"
 
 #include <obs.h>
 
@@ -89,7 +90,6 @@ private:
 		bool armed = false;   // Paused on its In point.
 		bool playOnArm = false; // TAKE before it was armed: plays from the In point once it starts.
 		bool ended = false;   // cueEnded already sent.
-		int64_t takeMs = 0;   // The audio crossfade of its last TAKE.
 		bool repaused = false; // Paused again after its arming: logged once.
 		uint64_t armedAt = 0;  // os_gettime_ns() when it was armed.
 		QString path;          // The file its media has open.
@@ -115,15 +115,18 @@ private:
 	// How long a picture has been on air, its pauses left out.
 	static uint64_t clockMs(const Deck &deck);
 	void fit(Deck &deck);
-	void startEnvelope(Deck &deck, qint64 fromMs, int64_t takeMs = 0);
+	void startEnvelope(Deck &deck, qint64 fromMs);
 	int indexOf(const Deck &deck) const;
 	// Which decks the CuePlayer source is heard from: the one on air, and the one leaving.
 	void updateLive();
-	int64_t takeFadeMs() const;
+	// The deck mixer's crossfade for a transition from `leaving` to `coming` started at `startNs`.
+	mixer::Crossfade crossfadeFor(Deck *leaving, Deck *coming, uint64_t startNs, uint32_t ms) const;
 	void transitionTo(obs_source_t *destination);
 	void tick();
 
 	QString transitionName_;
+	uint64_t transitionStart_ = 0; // os_gettime_ns() at the TAKE's obs_transition_start.
+	bool durationMeasured_ = true; // A fixed-length transition's duration, once known.
 	obs_scene_t *empty_ = nullptr;
 	Deck a_;
 	Deck b_;

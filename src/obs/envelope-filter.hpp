@@ -22,7 +22,6 @@ struct Envelope {
 	int64_t lengthMs = 0;     // From In to Out; 0: unknown, no fade out.
 	int64_t fadeInMs = 0;
 	int64_t fadeOutMs = 0;
-	int64_t takeMs = 0;       // The TAKE's crossfade: in over this long from the start of the count.
 };
 
 void registerFilter();
@@ -31,7 +30,5 @@ void registerFilter();
 obs_source_t *attach(obs_source_t *media, int deck);
 // The envelope from now on: the count starts again at `startMs`.
 void set(obs_source_t *filter, const Envelope &envelope);
-// The TAKE's crossfade on the deck leaving: down to silence over `ms` from now (0: at once).
-void fadeAway(obs_source_t *filter, int64_t ms);
 
 } // namespace cueplayer::envelope

@@ -86,6 +86,8 @@ namespace icon {
 // EasyMatrix's information sign, plus and trash.
 const char *info = LINE(R"(<circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4.2"/><circle cx="8" cy="4.9" r=".45"/>)");
 const char *plus = LINE(R"(<path d="M8 3v10M3 8h10"/>)");
+const char *previous = LINE(R"(<path d="M10 3.5L5.5 8l4.5 4.5"/>)");
+const char *next = LINE(R"(<path d="M6 3.5l4.5 4.5L6 12.5"/>)");
 // A speech bubble: the Push Message.
 const char *message = LINE(
 	R"(<path d="M2.5 3.2h11a.8.8 0 0 1 .8.8v6.4a.8.8 0 0 1-.8.8H7.6L4.6 13.6v-2.4H2.5a.8.8 0 0 1-.8-.8V4a.8.8 0 0 1 .8-.8z"/>)");

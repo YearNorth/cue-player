@@ -19,10 +19,6 @@ struct Filter {
 	Envelope envelope;
 	uint64_t samples = 0; // Since the count started.
 	bool restart = true;
-	int64_t awayMs = -1;     // fadeAway asked: its length; -1: none.
-	uint64_t awayStart = 0;  // The count when it began.
-	uint64_t awayFrames = 0; // Its length in samples; with awayStart set.
-	bool away = false;
 	int deck = 0;
 };
 
@@ -58,8 +54,6 @@ obs_audio_data *filterAudio(void *data, obs_audio_data *audio)
 	const double rate = double(audio_output_get_sample_rate(obs_get_audio()));
 	Envelope e;
 	uint64_t first;
-	bool away;
-	uint64_t awayStart, awayFrames;
 	int deck;
 	{
 		std::lock_guard<std::mutex> lock(f->mutex);
@@ -67,18 +61,9 @@ obs_audio_data *filterAudio(void *data, obs_audio_data *audio)
 			f->samples = 0;
 			f->restart = false;
 		}
-		if (f->awayMs >= 0) {
-			f->away = true;
-			f->awayStart = f->samples;
-			f->awayFrames = uint64_t(double(f->awayMs) * rate / 1000.0);
-			f->awayMs = -1;
-		}
 		e = f->envelope;
 		deck = f->deck;
 		first = f->samples;
-		away = f->away;
-		awayStart = f->awayStart;
-		awayFrames = f->awayFrames;
 		f->samples += audio->frames;
 	}
 	const size_t channels = audio_output_get_channels(obs_get_audio());
@@ -86,10 +71,8 @@ obs_audio_data *filterAudio(void *data, obs_audio_data *audio)
 	const double fadeIn = double(e.fadeInMs) / 1000.0;
 	const double fadeOut = double(e.fadeOutMs) / 1000.0;
 	const double length = double(e.lengthMs) / 1000.0;
-	const double take = double(e.takeMs) / 1000.0;
 	const double blockEnd = double(first + audio->frames) / rate; // Since the count started.
-	const bool constant = !away && (take <= 0.0 || blockEnd >= take) &&
-			      (fadeIn <= 0.0 || startS + blockEnd >= fadeIn) &&
+	const bool constant = (fadeIn <= 0.0 || startS + blockEnd >= fadeIn) &&
 			      (fadeOut <= 0.0 || length <= 0.0 || startS + blockEnd < length - fadeOut);
 	for (size_t ch = 0; ch < channels && ch < MAX_AV_PLANES; ++ch) {
 		auto *samples = reinterpret_cast<float *>(audio->data[ch]);
@@ -105,13 +88,9 @@ obs_audio_data *filterAudio(void *data, obs_audio_data *audio)
 			const uint64_t n = first + i;
 			const double counted = double(n) / rate;
 			const double t = startS + counted;
-			float g = float(e.gain) * ramp(t, fadeIn) * ramp(counted, take);
+			float g = float(e.gain) * ramp(t, fadeIn);
 			if (fadeOut > 0.0 && length > 0.0)
 				g *= ramp(length - t, fadeOut);
-			if (away) {
-				const double gone = double(n >= awayStart ? n - awayStart : 0);
-				g *= awayFrames ? ramp(double(awayFrames) - gone, double(awayFrames)) : 0.0f;
-			}
 			samples[i] *= g;
 		}
 	}
@@ -160,20 +139,6 @@ void set(obs_source_t *filter, const Envelope &envelope)
 	std::lock_guard<std::mutex> lock(f->mutex);
 	f->envelope = envelope;
 	f->restart = true;
-	f->away = false;
-	f->awayMs = -1;
-}
-
-void fadeAway(obs_source_t *filter, int64_t ms)
-{
-	if (!filter)
-		return;
-	auto *f = static_cast<Filter *>(obs_obj_get_data(filter));
-	if (!f)
-		return;
-	std::lock_guard<std::mutex> lock(f->mutex);
-	if (!f->away)
-		f->awayMs = ms < 0 ? 0 : ms;
 }
 
 } // namespace cueplayer::envelope

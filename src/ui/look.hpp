@@ -31,6 +31,8 @@ QString styleSheet();
 namespace icon {
 extern const char *info;
 extern const char *plus;
+extern const char *previous;
+extern const char *next;
 extern const char *trash;
 extern const char *reset;
 extern const char *minus;

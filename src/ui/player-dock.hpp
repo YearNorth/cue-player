@@ -18,7 +18,8 @@ class RundownList;
 class TakeBar;
 
 // The panel, as TimeManager's and QuickOverlay's: EasyMatrix's look, QuickOverlay's TAKE. At the
-// top, on the left, new cues from files and back to the start of the cue on air; on the right
+// top, on the left, the cue before and after the one ready and back to the start of the cue on air;
+// on the right
 // information and the Scaletta (the cues as a table, their properties in the columns). In the
 // middle the cues: a red dot on the one on air, an orange one on the one ready; files dropped on
 // it become cues, dragged to reorder, double click for its row in the Scaletta, right click for its
@@ -53,7 +54,8 @@ private:
 	QPointer<Player> player_;
 	QPointer<CueTable> table_;
 	RundownList *list_ = nullptr;
-	QPushButton *add_ = nullptr;
+	QPushButton *previous_ = nullptr;
+	QPushButton *next_ = nullptr;
 	QPushButton *restart_ = nullptr;
 	QPushButton *play_ = nullptr;
 	QPushButton *take_ = nullptr;

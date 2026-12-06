@@ -96,7 +96,7 @@ QString endText(EndAction end)
 	return text("End.Stop");
 }
 
-// One row per cue, TimeManager's row: a dot (red on air, orange ready), number and name; on the
+// One row per cue, TimeManager's row: a dot (red on air, orange ready) and the name; on the
 // right what the cue does at its end, and for the cue on air a play or pause mark and the time it
 // has left. Painted from the controller at every refresh, so the list never holds old times.
 class CueRowDelegate : public QStyledItemDelegate {
@@ -173,18 +173,10 @@ public:
 		}
 
 		const QRect nameRect(area.left() + 14, area.top(), qMax(0, right - area.left() - 14), area.height()); // At 24 px.
-		const QString number = c->number.isEmpty() ? QString() : c->number + QStringLiteral("  ");
-		QFont numberFont = option.font;
-		numberFont.setBold(true);
-		const int numberWidth = QFontMetrics(numberFont).horizontalAdvance(number);
-		p->setFont(numberFont);
-		p->setPen(look::muted);
-		p->drawText(nameRect, Qt::AlignVCenter | Qt::AlignLeft, number);
 		p->setFont(option.font);
 		p->setPen(look::text);
-		const QRect rest = nameRect.adjusted(numberWidth, 0, 0, 0);
-		p->drawText(rest, Qt::AlignVCenter | Qt::AlignLeft,
-			    QFontMetrics(option.font).elidedText(c->name, Qt::ElideRight, rest.width()));
+		p->drawText(nameRect, Qt::AlignVCenter | Qt::AlignLeft,
+			    QFontMetrics(option.font).elidedText(c->name, Qt::ElideRight, nameRect.width()));
 		p->restore();
 	}
 
@@ -295,16 +287,19 @@ PlayerDock::PlayerDock(PlayerController *controller, QWidget *parent) : QWidget(
 	column->setContentsMargins(8, 6, 8, 8);
 	column->setSpacing(6);
 
-	// The header, as TimeManager's: on the left new cues and back to the start of the cue on air,
-	// on the right the panel's own commands: information and the Scaletta.
+	// The header, as QuickOverlay's: on the left the cursor of the list (the cue before and after the
+	// one ready) and back to the start of the cue on air, on the right the panel's own commands:
+	// information and the Scaletta.
 	auto *header = new QHBoxLayout;
 	header->setSpacing(6);
-	add_ = look::iconButton(look::icon::plus, text("Dock.Add.Tip"), QStringLiteral("+"));
+	previous_ = look::iconButton(look::icon::previous, text("Dock.Previous.Tip"), QStringLiteral("<"));
+	next_ = look::iconButton(look::icon::next, text("Dock.Next.Tip"), QStringLiteral(">"));
 	restart_ = look::iconButton(look::icon::reset, text("Dock.Restart.Tip"), QStringLiteral("R"));
 	auto *about = look::iconButton(look::icon::info, text("About.Button.Tip"), QStringLiteral("i"));
 	about->setObjectName("about");
 	auto *table = look::iconButton(look::icon::lists, text("Dock.Table.Tip"), QStringLiteral("L"));
-	header->addWidget(add_);
+	header->addWidget(previous_);
+	header->addWidget(next_);
 	header->addWidget(restart_);
 	header->addStretch(1);
 	header->addWidget(about);
@@ -370,7 +365,8 @@ PlayerDock::PlayerDock(PlayerController *controller, QWidget *parent) : QWidget(
 	auto *shortcut = new QShortcut(takeKeys(), this);
 	shortcut->setContext(Qt::WidgetWithChildrenShortcut);
 
-	connect(add_, &QPushButton::clicked, this, &PlayerDock::addFiles);
+	connect(previous_, &QPushButton::clicked, controller, &PlayerController::selectPrevious);
+	connect(next_, &QPushButton::clicked, controller, &PlayerController::selectNext);
 	connect(restart_, &QPushButton::clicked, controller, &PlayerController::restart);
 	connect(about, &QPushButton::clicked, this, &PlayerDock::showAbout);
 	connect(table, &QPushButton::clicked, this, [this] { showTable(); });
@@ -447,6 +443,9 @@ void PlayerDock::refresh()
 	take_->setEnabled(rundown.cue(rundown.ready) != nullptr);
 	clear_->setEnabled(onAir);
 	restart_->setEnabled(onAir);
+	const int ready = rundown.indexOf(rundown.ready);
+	previous_->setEnabled(ready > 0);
+	next_->setEnabled(!rundown.cues.isEmpty() && ready + 1 < rundown.cues.size());
 	tick();
 }
 

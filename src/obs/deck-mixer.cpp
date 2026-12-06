@@ -47,6 +47,8 @@ std::mutex mutex;
 DeckState decks[2];
 std::vector<float> acc[MAX_AUDIO_CHANNELS];
 size_t accFrames = 0;
+Crossfade crossfade;
+bool crossfading = false;
 uint64_t headTs = 0; // Timestamp of acc's first sample; 0: empty, no timeline yet.
 
 uint32_t sampleRate()
@@ -116,7 +118,83 @@ void flushReady(uint64_t now)
 		flush(size_t(nsToFrames(limit - headTs, sampleRate())));
 }
 
+// t at a sample's time, as calc_time in obs-source-transition.c.
+float transitionTime(uint64_t ts)
+{
+	if (ts <= crossfade.startNs)
+		return 0.0f;
+	const uint64_t at = ts - crossfade.startNs;
+	if (at >= crossfade.durationNs || crossfade.durationNs == 0)
+		return 1.0f;
+	return float((long double)at / (long double)crossfade.durationNs);
+}
+
+float cubicEaseInOut(float t) // easings.h
+{
+	if (t < 0.5f)
+		return 4.0f * t * t * t;
+	const float temp = 2.0f * t - 2.0f;
+	return (t - 1.0f) * temp * temp + 1.0f;
+}
+
+float lerp(float a, float b, float x)
+{
+	return (1.0f - x) * a + x * b;
+}
+
+float smoothstep(float min, float max, float x) // transition-fade-to-color.c
+{
+	x = std::clamp((x - min) / (max - min), 0.0f, 1.0f);
+	return x * x * (3 - 2 * x);
+}
+
+float stingerFade(float t, float mul) // calc_fade in transition-stinger.c
+{
+	t *= mul;
+	return t > 1.0f ? 1.0f : t;
+}
+
+// mix_a (the deck leaving) or mix_b (the deck coming) of the transition, at t.
+float mixGain(bool coming, float t)
+{
+	switch (crossfade.curve) {
+	case Curve::CubicEase:
+		return coming ? cubicEaseInOut(t) : 1.0f - cubicEaseInOut(t);
+	case Curve::FadeToColor: {
+		const float sp = crossfade.switchPoint;
+		return coming ? lerp(0.0f, t, smoothstep(sp, 1.0f, t)) : lerp(1.0f - t, 0.0f, smoothstep(0.0f, sp, t));
+	}
+	case Curve::StingerFadeOutIn: {
+		float point = crossfade.durationNs ? float((long double)crossfade.pointNs / crossfade.durationNs) : 0.5f;
+		point = std::clamp(point, 0.001f, 0.999f);
+		return coming ? 1.0f - stingerFade(1.0f - t, 1.0f / (1.0f - point)) : 1.0f - stingerFade(t, 1.0f / point);
+	}
+	case Curve::Linear:
+	default:
+		return coming ? t : 1.0f - t;
+	}
+}
+
 } // namespace
+
+void setCrossfade(const Crossfade &x)
+{
+	std::lock_guard<std::mutex> lock(mutex);
+	crossfade = x;
+	crossfading = true;
+}
+
+void setCrossfadeDuration(uint64_t durationNs)
+{
+	std::lock_guard<std::mutex> lock(mutex);
+	crossfade.durationNs = durationNs;
+}
+
+void clearCrossfade()
+{
+	std::lock_guard<std::mutex> lock(mutex);
+	crossfading = false;
+}
 
 void push(int index, uint8_t *const *data, uint32_t frames, uint64_t ts)
 {
@@ -163,6 +241,8 @@ void push(int index, uint8_t *const *data, uint32_t frames, uint64_t ts)
 	deck.end = std::max(deck.end, ts + framesToNs(frames, rate));
 	if (skip < frames) {
 		const size_t count = frames - skip;
+		const bool coming = crossfade.incoming == index;
+		const bool fading = crossfading && (coming || crossfade.leaving == index);
 		if (offset + count > accFrames) {
 			accFrames = offset + count;
 			for (size_t ch = 0; ch < channels; ++ch)
@@ -173,8 +253,16 @@ void push(int index, uint8_t *const *data, uint32_t frames, uint64_t ts)
 			if (!in)
 				continue;
 			float *out = acc[ch].data() + offset;
-			for (size_t i = 0; i < count; ++i)
-				out[i] += in[skip + i];
+			if (!fading) {
+				for (size_t i = 0; i < count; ++i)
+					out[i] += in[skip + i];
+				continue;
+			}
+			// Sample by sample, as mix_child in obs-source-transition.c.
+			for (size_t i = 0; i < count; ++i) {
+				const uint64_t at = ts + util_mul_div64(skip + i, 1000000000ULL, rate);
+				out[i] += in[skip + i] * mixGain(coming, transitionTime(at));
+			}
 		}
 	}
 	flushReady(now);
@@ -206,6 +294,7 @@ void reset()
 		channel.clear();
 	accFrames = 0;
 	headTs = 0;
+	crossfading = false;
 }
 
 } // namespace cueplayer::mixer

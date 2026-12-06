@@ -282,12 +282,35 @@ void Player::updateLive()
 		mixer::setLive(indexOf(*d), d->loaded && (d == onAir || d == leaving_));
 }
 
-int64_t Player::takeFadeMs() const
+mixer::Crossfade Player::crossfadeFor(Deck *leaving, Deck *coming, uint64_t startNs, uint32_t ms) const
 {
-	// The TAKE's audio crossfade lasts as the transition; none with Cut.
-	if (!transition_ || std::strcmp(obs_source_get_id(transition_), "cut_transition") == 0)
-		return 0;
-	return qMax(0, obs_frontend_get_transition_duration());
+	mixer::Crossfade x;
+	x.leaving = leaving ? indexOf(*leaving) : -1;
+	x.incoming = coming ? indexOf(*coming) : -1;
+	x.startNs = startNs;
+	x.durationNs = uint64_t(ms) * 1000000ULL;
+	// The curve of the transition's own audio_render (plugins/obs-transitions); linear, as Fade, for
+	// any other.
+	const char *kind = obs_source_get_id(transition_);
+	obs_data_t *settings = obs_source_get_settings(transition_);
+	if (std::strcmp(kind, "slide_transition") == 0 || std::strcmp(kind, "swipe_transition") == 0) {
+		x.curve = mixer::Curve::CubicEase;
+	} else if (std::strcmp(kind, "fade_to_color_transition") == 0) {
+		x.curve = mixer::Curve::FadeToColor;
+		x.switchPoint = float(obs_data_get_int(settings, "switch_point")) / 100.0f;
+	} else if (std::strcmp(kind, "obs_stinger_transition") == 0 && obs_data_get_int(settings, "audio_fade_style") == 0) {
+		x.curve = mixer::Curve::StingerFadeOutIn;
+		const int64_t point = obs_data_get_int(settings, "transition_point");
+		if (obs_data_get_int(settings, "tp_type") == 1) { // In frames of the stinger: at OBS's frame rate.
+			obs_video_info ovi{};
+			if (obs_get_video_info(&ovi) && ovi.fps_num)
+				x.pointNs = uint64_t(point) * 1000000000ULL * ovi.fps_den / ovi.fps_num;
+		} else {
+			x.pointNs = uint64_t(point) * 1000000ULL;
+		}
+	}
+	obs_data_release(settings);
+	return x;
 }
 
 void Player::unload(Deck &deck)
@@ -318,7 +341,7 @@ void Player::fit(Deck &deck)
 	obs_sceneitem_set_bounds(deck.item, &bounds);
 }
 
-void Player::startEnvelope(Deck &deck, qint64 fromMs, int64_t takeMs)
+void Player::startEnvelope(Deck &deck, qint64 fromMs)
 {
 	const qint64 duration = deck.media ? obs_source_media_get_duration(deck.media) : 0;
 	const qint64 out = deck.cue.outMs > 0 ? deck.cue.outMs : duration;
@@ -328,7 +351,6 @@ void Player::startEnvelope(Deck &deck, qint64 fromMs, int64_t takeMs)
 	e.lengthMs = out > deck.cue.inMs ? out - deck.cue.inMs : 0;
 	e.fadeInMs = deck.cue.fadeInMs;
 	e.fadeOutMs = deck.cue.fadeOutMs;
-	e.takeMs = takeMs;
 	envelope::set(deck.filter, e);
 }
 
@@ -375,12 +397,11 @@ void Player::take(const Cue &cue)
 		load(deck, cue);
 	deck.cue = cue;
 	deck.ended = false;
-	deck.takeMs = takeFadeMs();
 	if (deck.image) {
 		deck.clockStart = os_gettime_ns();
 		deck.clockPausedAt = 0;
 	} else if (deck.armed) {
-		startEnvelope(deck, 0, deck.takeMs);
+		startEnvelope(deck, 0);
 		obs_source_media_play_pause(deck.media, false);
 	} else {
 		deck.playOnArm = true;
@@ -485,17 +506,20 @@ void Player::transitionTo(obs_source_t *destination)
 	Deck *leaving = onAirDeck();
 	leaving_ = leaving && deckOf(destination) != leaving ? leaving : nullptr;
 	destination_ = destination;
+	const uint64_t start = os_gettime_ns();
 	if (ms == 0 || !obs_transition_start(transition_, OBS_TRANSITION_MODE_AUTO, ms, destination)) {
 		obs_transition_set(transition_, destination);
 		transitioning_ = false;
+		mixer::clearCrossfade();
 		if (leaving_)
 			unload(*leaving_);
 		leaving_ = nullptr;
 		updateLive();
 		return;
 	}
-	if (leaving_)
-		envelope::fadeAway(leaving_->filter, takeFadeMs());
+	transitionStart_ = start;
+	durationMeasured_ = !obs_transition_fixed(transition_);
+	mixer::setCrossfade(crossfadeFor(leaving_, deckOf(destination), start, ms));
 	transitioning_ = true;
 	updateLive();
 	Q_EMIT transitionStarted();
@@ -575,7 +599,7 @@ void Player::tick()
 		const bool plays = d->playOnArm;
 		if (d->playOnArm) {
 			d->playOnArm = false;
-			startEnvelope(*d, 0, d->takeMs);
+			startEnvelope(*d, 0);
 		} else {
 			obs_source_media_play_pause(d->media, true);
 		}
@@ -601,10 +625,22 @@ void Player::tick()
 		d->repaused = true;
 	}
 
+	// A transition with a duration of its own (a Stinger): measured as soon as it runs, from how far
+	// it is at OBS's video time, as obs_transition_get_time reckons it.
+	if (transitioning_ && transition_ && !durationMeasured_) {
+		const float t = obs_transition_get_time(transition_);
+		const uint64_t now = obs_get_video_frame_time();
+		if (t > 0.0f && t < 1.0f && now > transitionStart_) {
+			mixer::setCrossfadeDuration(uint64_t(double(now - transitionStart_) / double(t)));
+			durationMeasured_ = true;
+		}
+	}
+
 	// The end of a transition: the destination alone, the deck that left is free again.
 	if (transitioning_ && transition_ && obs_transition_get_time(transition_) >= 1.0f) {
 		obs_transition_set(transition_, destination_);
 		transitioning_ = false;
+		mixer::clearCrossfade();
 		if (leaving_)
 			unload(*leaving_);
 		leaving_ = nullptr;
