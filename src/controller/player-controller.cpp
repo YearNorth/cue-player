@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 YearNorth
+#include "controller/player-controller.hpp"
+#include "obs/player.hpp"
+
+#include <obs-module.h>
+
+namespace cueplayer {
+
+PlayerController::PlayerController(QObject *parent) : QObject(parent) {}
+
+void PlayerController::setPlayer(Player *player)
+{
+	player_ = player;
+	if (player_)
+		connect(player_, &Player::cueEnded, this, &PlayerController::cueEnded);
+}
+
+void PlayerController::loadRundown(const Rundown &rundown)
+{
+	rundown_ = rundown;
+	if (player_) {
+		player_->reset();
+		player_->setTransitionName(rundown_.transition);
+	}
+	prepareReady();
+	Q_EMIT stateChanged();
+}
+
+void PlayerController::prepareReady()
+{
+	if (!player_)
+		return;
+	if (const Cue *c = rundown_.cue(rundown_.ready))
+		player_->prepare(*c);
+}
+
+void PlayerController::addFiles(const QStringList &paths)
+{
+	if (paths.isEmpty())
+		return;
+	const bool wasReady = !rundown_.ready.isEmpty();
+	rundown_.addFiles(paths);
+	if (!wasReady)
+		prepareReady();
+	Q_EMIT stateChanged();
+	Q_EMIT configurationChanged();
+}
+
+void PlayerController::removeCue(const QString &id)
+{
+	if (id.isEmpty() || id == rundown_.onAir)
+		return; // The cue on air stays until it is off air.
+	const QString ready = rundown_.ready;
+	rundown_.remove(id);
+	if (rundown_.ready != ready)
+		prepareReady();
+	Q_EMIT stateChanged();
+	Q_EMIT configurationChanged();
+}
+
+void PlayerController::moveCue(const QString &id, int index)
+{
+	rundown_.move(id, index);
+	Q_EMIT stateChanged();
+	Q_EMIT configurationChanged();
+}
+
+void PlayerController::editCue(const Cue &cue)
+{
+	Cue *c = rundown_.cue(cue.id);
+	if (!c || *c == cue)
+		return;
+	*c = cue;
+	if (player_) {
+		if (cue.id == rundown_.onAir)
+			player_->updateOnAir(cue);
+		else if (cue.id == rundown_.ready)
+			player_->prepare(cue);
+	}
+	Q_EMIT stateChanged();
+	Q_EMIT configurationChanged();
+}
+
+void PlayerController::setTransition(const QString &name)
+{
+	if (rundown_.transition == name)
+		return;
+	rundown_.transition = name;
+	if (player_)
+		player_->setTransitionName(name);
+	Q_EMIT stateChanged();
+	Q_EMIT configurationChanged();
+}
+
+void PlayerController::select(const QString &id)
+{
+	if (rundown_.indexOf(id) < 0 || rundown_.ready == id)
+		return;
+	rundown_.ready = id;
+	if (id != rundown_.onAir)
+		prepareReady();
+	Q_EMIT stateChanged();
+}
+
+void PlayerController::selectNext()
+{
+	const QString next = rundown_.after(rundown_.ready);
+	if (!next.isEmpty())
+		select(next);
+}
+
+void PlayerController::selectPrevious()
+{
+	const QString previous = rundown_.before(rundown_.ready);
+	if (!previous.isEmpty())
+		select(previous);
+}
+
+void PlayerController::take()
+{
+	const Cue *c = rundown_.cue(rundown_.ready);
+	if (!c || !player_)
+		return;
+	const Cue cue = *c;
+	blog(LOG_INFO, "[cue-player] TAKE cue %s (%s)", cue.number.toUtf8().constData(), cue.name.toUtf8().constData());
+	player_->take(cue);
+	rundown_.onAir = cue.id;
+	// As QuickOverlay's TAKE: the next cue becomes ready, and is preloaded.
+	if (rundown_.advance) {
+		const QString next = rundown_.after(cue.id);
+		if (!next.isEmpty()) {
+			rundown_.ready = next;
+			prepareReady();
+		}
+	}
+	Q_EMIT stateChanged();
+}
+
+void PlayerController::clear()
+{
+	if (rundown_.onAir.isEmpty() || !player_)
+		return;
+	blog(LOG_INFO, "[cue-player] Clear");
+	player_->clear();
+	rundown_.onAir.clear();
+	Q_EMIT stateChanged();
+}
+
+void PlayerController::stop()
+{
+	if (!player_)
+		return;
+	player_->stop();
+	rundown_.onAir.clear();
+	Q_EMIT stateChanged();
+}
+
+void PlayerController::togglePause()
+{
+	if (rundown_.onAir.isEmpty()) {
+		take(); // Nothing on air: as TAKE.
+		return;
+	}
+	if (player_)
+		player_->togglePause();
+	Q_EMIT stateChanged();
+}
+
+void PlayerController::restart()
+{
+	if (player_ && !rundown_.onAir.isEmpty())
+		player_->restart();
+}
+
+void PlayerController::cueEnded(const QString &id)
+{
+	const Cue *c = rundown_.cue(id);
+	if (!c || id != rundown_.onAir || !player_)
+		return;
+	switch (c->end) {
+	case EndAction::Hold:
+		player_->hold();
+		break;
+	case EndAction::Loop:
+		player_->restart();
+		break;
+	case EndAction::Next: {
+		const QString next = rundown_.after(id);
+		if (next.isEmpty()) {
+			clear();
+		} else {
+			rundown_.ready = next;
+			take();
+		}
+		break;
+	}
+	case EndAction::Stop:
+		clear();
+		break;
+	}
+	Q_EMIT stateChanged();
+}
+
+} // namespace cueplayer
