@@ -97,7 +97,8 @@ if(APPLE)
   target_link_libraries(cue-player PRIVATE "-framework AVFoundation" "-framework CoreMedia" "-framework Foundation")
 else()
   target_sources(cue-player PRIVATE src/platform/media-probe-win.cpp)
-  target_link_libraries(cue-player PRIVATE mfplat mfreadwrite mfuuid propsys ole32)
+  # Media Foundation itself is loaded at run time (media-probe-win.cpp); mfuuid has only its GUIDs.
+  target_link_libraries(cue-player PRIVATE mfuuid ole32)
 endif()
 
 if(APPLE)

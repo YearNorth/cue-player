@@ -3,12 +3,15 @@
 // The layout of TimeManager's timer-dialog.cpp.
 #include "ui/cue-dialog.hpp"
 #include "ui/look.hpp"
+#include "controller/player-controller.hpp"
 
 #include <obs-module.h>
 
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QDoubleSpinBox>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QLabel>
@@ -132,6 +135,25 @@ Cue CueDialog::cue() const
 	c.gainDb = gain_->value();
 	c.end = EndAction(end_->currentData().toInt());
 	return c;
+}
+
+void relinkCue(QWidget *parent, PlayerController *controller, const QString &id)
+{
+	if (!controller)
+		return;
+	const Cue *cue = controller->rundown().cue(id);
+	if (!cue)
+		return;
+	// From the folder it was in, or the nearest one still there.
+	QDir from = QFileInfo(cue->path).dir();
+	while (!from.exists() && from.cdUp()) {
+	}
+	const QString name = QFileInfo(cue->path).fileName();
+	const QString path = QFileDialog::getOpenFileName(parent, text("Relink.Title").arg(name),
+							  from.exists() ? from.filePath(name) : QDir::homePath(),
+							  text("Dock.MediaFilter"));
+	if (!path.isEmpty())
+		controller->relinkCue(id, path);
 }
 
 } // namespace cueplayer

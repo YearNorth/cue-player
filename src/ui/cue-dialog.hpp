@@ -15,6 +15,12 @@ class QTimeEdit;
 
 namespace cueplayer {
 
+class PlayerController;
+
+// A missing file: a file chosen in its place for the cue (and every cue with the same file), then
+// the other missing files found by name in the same folder, as OBS's Missing Files window does.
+void relinkCue(QWidget *parent, PlayerController *controller, const QString &id);
+
 class CueDialog : public QDialog {
 	Q_OBJECT
 

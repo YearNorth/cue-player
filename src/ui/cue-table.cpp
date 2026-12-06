@@ -4,6 +4,7 @@
 // TimeManager's timer-table.cpp, itself from QuickOverlay's rundown-dialog.cpp.
 #include "ui/cue-table.hpp"
 #include "controller/player-controller.hpp"
+#include "ui/cue-dialog.hpp"
 #include "ui/look.hpp"
 
 #include <obs-module.h>
@@ -628,6 +629,9 @@ void CueTable::showCellMenu(const QPoint &at)
 	// As TimeManager's Scaletta: new cues, the row's commands, Delete apart.
 	connect(menu.addAction(text("Menu.Add")), &QAction::triggered, this, &CueTable::addFiles);
 	if (!id.isEmpty()) {
+		if (const Cue *c = controller_->rundown().cue(id); c && !QFileInfo::exists(c->path))
+			connect(menu.addAction(text("Menu.Relink")), &QAction::triggered, this,
+				[this, id] { relinkCue(this, controller_, id); });
 		connect(menu.addAction(text("Menu.Duplicate")), &QAction::triggered, controller_,
 			[c = controller_, id] { c->duplicateCue(id); });
 		auto *up = menu.addAction(text("Menu.MoveUp"));

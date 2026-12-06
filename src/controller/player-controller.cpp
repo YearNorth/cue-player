@@ -9,6 +9,8 @@
 #include <QPointer>
 
 #include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
 #include <thread>
 
 namespace cueplayer {
@@ -84,8 +86,65 @@ void PlayerController::prepareReady()
 {
 	if (!player_)
 		return;
-	if (const Cue *c = rundown_.cue(rundown_.ready))
+	// A missing file is not loaded: a deck with it would also show in OBS's Missing Files window
+	// as a source of its own.
+	if (const Cue *c = rundown_.cue(rundown_.ready); c && QFileInfo::exists(c->path))
 		player_->prepare(*c);
+}
+
+QStringList PlayerController::missingFiles() const
+{
+	QStringList files;
+	for (const Cue &c : rundown_.cues)
+		if (!c.path.isEmpty() && !files.contains(c.path) && !QFileInfo::exists(c.path))
+			files.append(c.path);
+	return files;
+}
+
+void PlayerController::relinkFile(const QString &from, const QString &to)
+{
+	if (from.isEmpty() || to.isEmpty() || from == to)
+		return;
+	bool ready = false;
+	bool changed = false;
+	for (Cue &c : rundown_.cues)
+		if (c.path == from) {
+			c.path = to;
+			c.durationMs = 0;
+			changed = true;
+			ready |= c.id == rundown_.ready;
+		}
+	if (!changed)
+		return;
+	blog(LOG_INFO, "[cue-player] relinked %s", QFileInfo(to).fileName().toUtf8().constData());
+	if (ready)
+		prepareReady();
+	probeDurations();
+	Q_EMIT stateChanged();
+	Q_EMIT configurationChanged();
+}
+
+int PlayerController::relinkCue(const QString &id, const QString &to)
+{
+	const Cue *cue = rundown_.cue(id);
+	if (!cue || to.isEmpty() || !QFileInfo::exists(to))
+		return 0;
+	const QString from = cue->path;
+	int count = 0;
+	for (const Cue &c : rundown_.cues)
+		count += c.path == from;
+	relinkFile(from, to);
+	// The others missing, by their name in the same folder.
+	const QDir folder = QFileInfo(to).dir();
+	for (const QString &missing : missingFiles()) {
+		const QString found = folder.filePath(QFileInfo(missing).fileName());
+		if (!QFileInfo::exists(found))
+			continue;
+		for (const Cue &c : rundown_.cues)
+			count += c.path == missing;
+		relinkFile(missing, found);
+	}
+	return count;
 }
 
 void PlayerController::addFiles(const QStringList &paths)
@@ -183,7 +242,8 @@ void PlayerController::selectPrevious()
 
 bool PlayerController::canTake() const
 {
-	return player_ && rundown_.cue(rundown_.ready) && rundown_.ready != rundown_.onAir;
+	const Cue *ready = rundown_.cue(rundown_.ready);
+	return player_ && ready && rundown_.ready != rundown_.onAir && QFileInfo::exists(ready->path);
 }
 
 void PlayerController::take()

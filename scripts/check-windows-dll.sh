@@ -22,9 +22,10 @@ check() { if [ "$1" = 0 ]; then echo "PASS $2"; else echo "FAIL $2"; failed=1; f
 # grep -x: ARM64EC and ARM64X have other machine names and must not pass as ARM64.
 "$readobj" --file-headers "$dll" | awk '/^ *Machine: /{print $2}' | grep -qx "$machine" && r=0 || r=1; check $r "$arch DLL ($machine)"
 exports=$("$readobj" --coff-exports "$dll" | awk '/Name: /{print $2}')
-# obs_module_post_load: without it the remote commands (obs-websocket vendor) never register.
+# obs_module_post_load joins the list with the remote commands (obs-websocket vendor), which
+# register there: CuePlayer has none yet.
 # obs_module_set_locale: without it the panel shows keys instead of words.
-for entry in obs_module_load obs_module_unload obs_module_post_load obs_module_set_locale obs_module_set_pointer obs_module_ver obs_module_name; do
+for entry in obs_module_load obs_module_unload obs_module_set_locale obs_module_set_pointer obs_module_ver obs_module_name; do
   echo "$exports" | grep -qx "$entry" && r=0 || r=1; check $r "exports $entry"
 done
 # The version resource stores its strings in UTF-16LE.
@@ -43,6 +44,6 @@ for name in obs obs-frontend-api Qt6Core Qt6Gui Qt6Widgets; do
   missing=$(echo "$used" | grep -vxF "$available" | grep -c . || true)
   check "$missing" "$(echo "$used" | grep -c .) functions from $name.dll, all present in OBS 33.0.1 $arch"
 done
-other=$(echo "$imports" | awk '{print $1}' | sort -u | grep -viE '^(obs|obs-frontend-api|Qt6Core|Qt6Gui|Qt6Widgets|KERNEL32|USER32|WINHTTP|pdh|MSVCP140|VCRUNTIME140|VCRUNTIME140_1|api-ms-win-crt-[a-z0-9-]+)\.dll$' || true)
+other=$(echo "$imports" | awk '{print $1}' | sort -u | grep -viE '^(obs|obs-frontend-api|Qt6Core|Qt6Gui|Qt6Widgets|KERNEL32|USER32|ole32|WINHTTP|pdh|MSVCP140|VCRUNTIME140|VCRUNTIME140_1|api-ms-win-crt-[a-z0-9-]+)\.dll$' || true)
 [ -z "$other" ] && r=0 || r=1; check $r "no DLLs besides OBS, Qt, the system and the MSVC runtime${other:+: $other}"
 exit $failed

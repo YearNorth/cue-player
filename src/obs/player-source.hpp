@@ -16,6 +16,10 @@
 
 #include <obs.h>
 
+#include <functional>
+#include <string>
+#include <vector>
+
 namespace cueplayer::playersource {
 
 inline constexpr const char *id = "cue_player_source";
@@ -29,5 +33,12 @@ void setTransition(obs_source_t *transition);
 void setSize(uint32_t width, uint32_t height);
 // The Player's audio, out of every CuePlayer source. From the mixer, on OBS's audio threads.
 void outputAudio(const obs_source_audio *audio);
+
+// The cues' files that are missing, for OBS's own Missing Files window (shown when a scene
+// collection opens, and from Tools → Missing Files): the first CuePlayer source reports them as a
+// Media Source reports its file, and a path chosen there (by hand, or found by "Search Directory")
+// comes back through `relink` (old path, new path), on the UI thread.
+void setMissingFiles(std::function<std::vector<std::string>()> list,
+		     std::function<void(const std::string &, const std::string &)> relink);
 
 } // namespace cueplayer::playersource

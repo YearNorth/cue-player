@@ -41,6 +41,14 @@ public:
 	void setDuration(const QString &id, qint64 ms);
 	// Another cue with the same file and the same edits, after it.
 	void duplicateCue(const QString &id);
+	// The files of the cues that are not there (each once).
+	QStringList missingFiles() const;
+	// Every cue with the file `from` now has `to` (OBS's Missing Files window, or Relink in the panel).
+	// Its length is read again.
+	void relinkFile(const QString &from, const QString &to);
+	// A file chosen for the cue's missing one; then every other missing file found by name in the
+	// same folder too, as OBS's "Search Directory". Returns how many cues it relinked.
+	int relinkCue(const QString &id, const QString &to);
 
 	// On air.
 	void select(const QString &id); // Ready for TAKE: a click in the Rundown.

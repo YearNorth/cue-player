@@ -16,6 +16,9 @@ namespace {
 std::mutex mutex; // The transition and the list of sources.
 obs_weak_source_t *transition = nullptr;
 std::vector<obs_source_t *> sources; // Not owned: each is in the list from create to destroy.
+std::function<std::vector<std::string>()> missingList;
+std::function<void(const std::string &, const std::string &)> missingRelink;
+std::vector<std::string> missingPaths; // A missing file's data is its index here plus one.
 std::atomic<uint32_t> width{0};
 std::atomic<uint32_t> height{0};
 
@@ -36,6 +39,38 @@ void *create(obs_data_t *, obs_source_t *source)
 	std::lock_guard<std::mutex> lock(mutex);
 	sources.push_back(source);
 	return source;
+}
+
+void relinkFile(void *, const char *newPath, void *data)
+{
+	const size_t index = size_t(reinterpret_cast<uintptr_t>(data));
+	// An empty path: "Clear" in OBS's window. The cue keeps its file, still missing.
+	if (!newPath || !*newPath || index == 0 || index > missingPaths.size() || !missingRelink)
+		return;
+	missingRelink(missingPaths[index - 1], newPath);
+}
+
+obs_missing_files_t *missingFiles(void *data)
+{
+	obs_missing_files_t *files = obs_missing_files_create();
+	{
+		// Once, from the first source: more CuePlayer sources share the same cues.
+		std::lock_guard<std::mutex> lock(mutex);
+		if (sources.empty() || sources.front() != data)
+			return files;
+	}
+	if (!missingList)
+		return files;
+	auto *source = static_cast<obs_source_t *>(data);
+	for (const std::string &path : missingList()) {
+		auto at = std::find(missingPaths.begin(), missingPaths.end(), path);
+		if (at == missingPaths.end())
+			at = missingPaths.insert(missingPaths.end(), path);
+		void *token = reinterpret_cast<void *>(uintptr_t(at - missingPaths.begin()) + 1);
+		obs_missing_files_add_file(files, obs_missing_file_create(path.c_str(), relinkFile,
+									  OBS_MISSING_FILE_SOURCE, source, token));
+	}
+	return files;
 }
 
 void destroy(void *data)
@@ -106,6 +141,7 @@ void registerSource()
 	info.video_render = videoRender;
 	info.enum_active_sources = enumActive;
 	info.icon_type = OBS_ICON_TYPE_MEDIA;
+	info.missing_files = missingFiles;
 	obs_register_source(&info);
 }
 
@@ -148,6 +184,13 @@ void outputAudio(const obs_source_audio *audio)
 	std::lock_guard<std::mutex> lock(mutex);
 	for (obs_source_t *s : sources)
 		obs_source_output_audio(s, audio);
+}
+
+void setMissingFiles(std::function<std::vector<std::string>()> list,
+		     std::function<void(const std::string &, const std::string &)> relink)
+{
+	missingList = std::move(list);
+	missingRelink = std::move(relink);
 }
 
 } // namespace cueplayer::playersource

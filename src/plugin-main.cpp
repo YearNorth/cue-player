@@ -21,7 +21,12 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include <QMetaObject>
 #include <QPointer>
+#include <QFileInfo>
 #include <QTimer>
+
+#include <algorithm>
+#include <string>
+#include <vector>
 
 #include "controller/player-controller.hpp"
 #include "obs/envelope-filter.hpp"
@@ -85,6 +90,37 @@ void on_hotkey(void *data, obs_hotkey_id, obs_hotkey_t *, bool pressed)
 	});
 }
 
+// The collection's cues as soon as OBS reads its file, before it loads its sources: the CuePlayer
+// source tells OBS's Missing Files check about them while it loads, and the Rundown itself is
+// loaded only afterwards (on_save_load).
+cueplayer::Rundown preloaded;
+bool hasPreloaded = false;
+
+void on_preload(obs_data_t *data, bool saving, void *)
+{
+	if (saving)
+		return;
+	preloaded = cueplayer::Rundown::fromJson(QByteArray(obs_data_get_string(data, kConfigKey)));
+	hasPreloaded = true;
+}
+
+std::vector<std::string> missing_files()
+{
+	std::vector<std::string> files;
+	if (hasPreloaded) {
+		for (const auto &c : preloaded.cues)
+			if (!c.path.isEmpty() && !QFileInfo::exists(c.path)) {
+				const std::string path = c.path.toStdString();
+				if (std::find(files.begin(), files.end(), path) == files.end())
+					files.push_back(path);
+			}
+	} else if (controller) {
+		for (const QString &path : controller->missingFiles())
+			files.push_back(path.toStdString());
+	}
+	return files;
+}
+
 void on_save_load(obs_data_t *data, bool saving, void *)
 {
 	if (!controller)
@@ -102,6 +138,8 @@ void on_save_load(obs_data_t *data, bool saving, void *)
 		return;
 	}
 	controller->loadRundown(cueplayer::Rundown::fromJson(QByteArray(obs_data_get_string(data, kConfigKey))));
+	hasPreloaded = false;
+	preloaded = cueplayer::Rundown();
 	obs_data_t *hotkeys = obs_data_get_obj(data, kHotkeysKey);
 	for (const auto &c : commands) {
 		obs_data_array_t *keys = hotkeys ? obs_data_get_array(hotkeys, c.name) : nullptr;
@@ -132,6 +170,7 @@ void on_frontend_event(enum obs_frontend_event event, void *)
 			player->shutdown();
 		if (saveSoon)
 			saveSoon->stop();
+		obs_frontend_remove_preload_callback(on_preload, nullptr);
 		obs_frontend_remove_save_callback(on_save_load, nullptr);
 		obs_frontend_remove_event_callback(on_frontend_event, nullptr);
 		registered = false;
@@ -166,6 +205,11 @@ bool obs_module_load(void)
 		if (saveSoon)
 			saveSoon->start();
 	});
+	cueplayer::playersource::setMissingFiles(missing_files, [](const std::string &from, const std::string &to) {
+		if (controller)
+			controller->relinkFile(QString::fromStdString(from), QString::fromStdString(to));
+	});
+	obs_frontend_add_preload_callback(on_preload, nullptr);
 	obs_frontend_add_save_callback(on_save_load, nullptr);
 	obs_frontend_add_event_callback(on_frontend_event, nullptr);
 	registered = true;
@@ -176,6 +220,7 @@ bool obs_module_load(void)
 void obs_module_unload(void)
 {
 	if (registered) {
+		obs_frontend_remove_preload_callback(on_preload, nullptr);
 		obs_frontend_remove_save_callback(on_save_load, nullptr);
 		obs_frontend_remove_event_callback(on_frontend_event, nullptr);
 		obs_frontend_remove_dock(kDockId);

@@ -19,6 +19,7 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QHBoxLayout>
 #include <QKeySequence>
 #include <QListWidget>
@@ -174,7 +175,7 @@ public:
 
 		const QRect nameRect(area.left() + 14, area.top(), qMax(0, right - area.left() - 14), area.height()); // At 24 px.
 		p->setFont(option.font);
-		p->setPen(look::text);
+		p->setPen(QFileInfo::exists(c->path) ? look::text : look::onAir); // A missing file: red, as in the Scaletta.
 		p->drawText(nameRect, Qt::AlignVCenter | Qt::AlignLeft,
 			    QFontMetrics(option.font).elidedText(c->name, Qt::ElideRight, nameRect.width()));
 		p->restore();
@@ -482,6 +483,9 @@ void PlayerDock::showMenu(const QPoint &at)
 	// apart.
 	if (!id.isEmpty()) {
 		connect(menu.addAction(text("Menu.Edit")), &QAction::triggered, this, [this, id] { editCue(id); });
+		if (const Cue *c = controller_->rundown().cue(id); c && !QFileInfo::exists(c->path))
+			connect(menu.addAction(text("Menu.Relink")), &QAction::triggered, this,
+				[this, id] { relinkCue(this, controller_, id); });
 		connect(menu.addAction(text("Menu.Duplicate")), &QAction::triggered, controller_,
 			[c = controller_, id] { c->duplicateCue(id); });
 		const int index = list_->row(row);
