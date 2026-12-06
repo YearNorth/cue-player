@@ -30,8 +30,10 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 
 #include "controller/player-controller.hpp"
 #include "obs/envelope-filter.hpp"
+#include "obs/integration.hpp"
 #include "obs/player-source.hpp"
 #include "obs/player.hpp"
+#include "obs/remote.hpp"
 #include "ui/player-dock.hpp"
 
 OBS_DECLARE_MODULE()
@@ -164,6 +166,9 @@ void on_frontend_event(enum obs_frontend_event event, void *)
 	if (dock && transitions)
 		dock->refreshTransition();
 	if (event == OBS_FRONTEND_EVENT_EXIT) {
+		// First: no remote request may reach the panel from now on, while obs-websocket is
+		// still loaded (it goes at module unload, maybe before this plugin).
+		cueplayer::remote::shutdown(true);
 		if (dock)
 			dock->shutdown();
 		if (player)
@@ -209,6 +214,10 @@ bool obs_module_load(void)
 		if (controller)
 			controller->relinkFile(QString::fromStdString(from), QString::fromStdString(to));
 	});
+	// For EasyMatrix's presets (docs/INTEGRATION.md); without EasyMatrix no one calls it.
+	cueplayer::integration::install(controller);
+	// For remote controls on obs-websocket (docs/INTEGRATION.md); registered at post load.
+	cueplayer::remote::install(controller);
 	obs_frontend_add_preload_callback(on_preload, nullptr);
 	obs_frontend_add_save_callback(on_save_load, nullptr);
 	obs_frontend_add_event_callback(on_frontend_event, nullptr);
@@ -217,8 +226,15 @@ bool obs_module_load(void)
 	return true;
 }
 
+// obs-websocket's vendors are registered only here, once every module is loaded (its header says so).
+void obs_module_post_load(void)
+{
+	cueplayer::remote::registerVendor();
+}
+
 void obs_module_unload(void)
 {
+	cueplayer::remote::shutdown(false); // Normally done at EXIT, with obs-websocket still there.
 	if (registered) {
 		obs_frontend_remove_preload_callback(on_preload, nullptr);
 		obs_frontend_remove_save_callback(on_save_load, nullptr);
@@ -231,6 +247,7 @@ void obs_module_unload(void)
 			obs_hotkey_unregister(c.id);
 			c.id = OBS_INVALID_HOTKEY_ID;
 		}
+	cueplayer::integration::uninstall();
 	if (player)
 		player->shutdown();
 	delete dock;

@@ -9,6 +9,7 @@
 #include <QPointer>
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <thread>
@@ -298,8 +299,81 @@ void PlayerController::togglePause()
 
 void PlayerController::restart()
 {
-	if (player_ && !rundown_.onAir.isEmpty())
-		player_->restart();
+	if (!player_ || rundown_.onAir.isEmpty())
+		return;
+	player_->restart();
+	Q_EMIT stateChanged(); // Its time starts again: the others hear of it.
+}
+
+PlayerController::Outcome PlayerController::prepareCue(const QString &id)
+{
+	if (!rundown_.cue(id))
+		return Outcome::UnknownId;
+	select(id);
+	return Outcome::Ok;
+}
+
+PlayerController::Outcome PlayerController::takeCue(const QString &id)
+{
+	if (!id.isEmpty()) {
+		if (!rundown_.cue(id))
+			return Outcome::UnknownId;
+		if (id == rundown_.onAir)
+			return Outcome::Ok; // On air already: nothing to do.
+		select(id);
+	} else if (!rundown_.cue(rundown_.ready)) {
+		return Outcome::NotAvailable; // Nothing ready.
+	} else if (rundown_.ready == rundown_.onAir) {
+		return Outcome::Ok;
+	}
+	if (!canTake())
+		return Outcome::NotAvailable; // Its file is missing.
+	take();
+	return Outcome::Ok;
+}
+
+PlayerController::Outcome PlayerController::setGainOnAir(double db, bool relative)
+{
+	const Cue *c = rundown_.cue(rundown_.onAir);
+	if (!c || c->isImage())
+		return Outcome::NotAvailable;
+	Cue cue = *c;
+	cue.gainDb = qBound(-60.0, relative ? cue.gainDb + db : db, 12.0);
+	editCue(cue);
+	return Outcome::Ok;
+}
+
+PlayerController::Outcome PlayerController::setLoopOnAir(bool loop)
+{
+	const Cue *c = rundown_.cue(rundown_.onAir);
+	if (!c)
+		return Outcome::NotAvailable;
+	Cue cue = *c;
+	if (loop && cue.end != EndAction::Loop) {
+		endBeforeLoop_.insert(cue.id, cue.end);
+		cue.end = EndAction::Loop;
+	} else if (!loop && cue.end == EndAction::Loop) {
+		cue.end = endBeforeLoop_.take(cue.id); // EndAction::Stop when it had Loop of its own.
+	}
+	editCue(cue);
+	return Outcome::Ok;
+}
+
+integration::OnAirTime PlayerController::onAirTime() const
+{
+	integration::OnAirTime time;
+	time.nowWallMs = QDateTime::currentMSecsSinceEpoch();
+	const Cue *c = rundown_.cue(rundown_.onAir);
+	if (!c || !player_)
+		return time;
+	const qint64 elapsed = qMax<qint64>(0, player_->elapsedMs());
+	time.playing = !player_->paused();
+	time.positionMs = (c->isImage() ? 0 : c->inMs) + elapsed;
+	if (c->isImage())
+		time.outMs = c->outMs;
+	else
+		time.outMs = c->outMs > 0 ? c->outMs : c->durationMs;
+	return time;
 }
 
 void PlayerController::cueEnded(const QString &id)

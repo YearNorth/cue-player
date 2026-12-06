@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Copyright (C) 2026 YearNorth
-// The one entry point for every command, on the Qt thread: panel and hotkeys now, the other
-// plugins and remote commands later. It keeps the Rundown (what is ready, what is on air) and tells
+// The one entry point for every command, on the Qt thread: panel and hotkeys, the other plugins
+// (obs/integration.hpp) and the remote commands (obs/remote.hpp). It keeps the Rundown (what is ready, what is on air) and tells
 // the Player what to show; so a command behaves the same wherever it comes from.
 //
 // Prototype: one Player.
 #pragma once
 
+#include "model/integration.hpp"
 #include "model/rundown.hpp"
 
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 
@@ -63,6 +65,22 @@ public:
 	void togglePause();
 	void restart();
 
+	// For the other plugins and the remote commands (docs/INTEGRATION.md): what the panel's clicks
+	// do, with what came of it.
+	enum class Outcome { Ok, UnknownId, NotAvailable };
+	// The cue becomes ready, as a click on it in the list.
+	Outcome prepareCue(const QString &id);
+	// That cue goes on air as with TAKE, whichever cue is ready; then the ready one is the next.
+	// On air already: nothing to do. Empty: the panel's TAKE.
+	Outcome takeCue(const QString &id);
+	// The gain of the cue on air, in dB (relative: added to it), within the Scaletta's -60 to +12.
+	Outcome setGainOnAir(double db, bool relative);
+	// Loop on: the cue on air starts again from its In point at its end. Off: back to the end it had
+	// before (Stop if it had Loop already).
+	Outcome setLoopOnAir(bool loop);
+	// Where the cue on air is now, for the state.
+	integration::OnAirTime onAirTime() const;
+
 Q_SIGNALS:
 	// Ready, on air or the Rundown changed: the panel redraws.
 	void stateChanged();
@@ -77,6 +95,7 @@ private:
 
 	Rundown rundown_;
 	QPointer<Player> player_;
+	QHash<QString, EndAction> endBeforeLoop_; // By cue id: what SetLoop off puts back.
 };
 
 } // namespace cueplayer

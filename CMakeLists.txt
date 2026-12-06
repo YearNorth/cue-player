@@ -64,6 +64,7 @@ file(GLOB CUEPLAYER_LOCALES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/data/
 # The Rundown and its saved format: QtCore only, no OBS, with tests of its own.
 add_library(cp-model STATIC
   src/model/rundown.cpp src/model/rundown.hpp
+  src/model/integration.cpp src/model/integration.hpp
   src/model/locale-text.cpp src/model/locale-text.hpp)
 target_include_directories(cp-model PUBLIC src)
 target_link_libraries(cp-model PUBLIC Qt6::Core)
@@ -75,13 +76,15 @@ add_library(cue-player MODULE
   src/obs/player-source.cpp src/obs/player-source.hpp
   src/obs/deck-mixer.cpp src/obs/deck-mixer.hpp
   src/obs/envelope-filter.cpp src/obs/envelope-filter.hpp
+  src/obs/integration.cpp src/obs/integration.hpp
+  src/obs/remote.cpp src/obs/remote.hpp lib/obs-websocket-api.h
   src/obs/locale.cpp
   src/ui/about.cpp src/ui/about.hpp
   src/ui/cue-dialog.cpp src/ui/cue-dialog.hpp
   src/ui/cue-table.cpp src/ui/cue-table.hpp
   src/ui/look.cpp src/ui/look.hpp
   src/ui/player-dock.cpp src/ui/player-dock.hpp)
-target_include_directories(cue-player PRIVATE src)
+target_include_directories(cue-player PRIVATE src lib)
 # The words the user reads, built into the plugin (src/obs/locale.cpp), as TimeManager.
 qt_add_resources(cue-player cue-player-locale PREFIX "/cue-player/locale"
   BASE "${CMAKE_CURRENT_SOURCE_DIR}/data/locale" FILES ${CUEPLAYER_LOCALES})
@@ -139,4 +142,7 @@ if(CUEPLAYER_BUILD_TESTS AND NOT CMAKE_CROSSCOMPILING)
   add_executable(cp-rundown-tests tests/rundown-tests.cpp)
   target_link_libraries(cp-rundown-tests PRIVATE cp-model)
   add_test(NAME rundown COMMAND cp-rundown-tests)
+  add_executable(cp-integration-tests tests/integration-tests.cpp)
+  target_link_libraries(cp-integration-tests PRIVATE cp-model)
+  add_test(NAME integration COMMAND cp-integration-tests)
 endif()
