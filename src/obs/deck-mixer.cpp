@@ -66,9 +66,12 @@ uint64_t framesToNs(uint64_t frames, uint32_t rate)
 	return util_mul_div64(frames, 1000000000ULL, rate);
 }
 
+// To the nearest sample. Truncated, a piece's length in ns (1024 samples at 48 kHz: 21333333.3 ns,
+// kept as 21333333) comes back one sample short (1023.99998): every piece would overlap the last one
+// by a sample, a click at every piece, a crackle all along.
 uint64_t nsToFrames(uint64_t ns, uint32_t rate)
 {
-	return util_mul_div64(ns, rate, 1000000000ULL);
+	return (util_mul_div64(ns, uint64_t(rate) * 2, 1000000000ULL) + 1) / 2;
 }
 
 // The first `frames` of the mix go out, at headTs.
