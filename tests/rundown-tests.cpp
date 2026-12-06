@@ -57,6 +57,10 @@ int main()
 
 	check(Rundown::fromJson(QByteArray()).cues.isEmpty(), "an empty document is an empty Rundown");
 	check(endActionFromKey(endActionKey(EndAction::Next)) == EndAction::Next, "end action keys");
+	check(isImageFile(QStringLiteral("/media/Logo.PNG")) && isImageFile(QStringLiteral("/media/slide.jpeg")),
+	      "pictures are images, whatever the case");
+	check(!isImageFile(QStringLiteral("/media/Opening.mov")) && !isImageFile(QStringLiteral("/media/png")),
+	      "videos and names without an extension are not");
 
 	std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
 	return failures ? 1 : 0;

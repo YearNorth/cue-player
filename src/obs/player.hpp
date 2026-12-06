@@ -94,6 +94,9 @@ private:
 		uint64_t armedAt = 0;  // os_gettime_ns() when it was armed.
 		QString path;          // The file its media has open.
 		bool durationSent = false;
+		bool image = false;          // A picture: OBS's Image source, its own clock.
+		uint64_t clockStart = 0;     // A picture's clock: os_gettime_ns() at its TAKE; 0: not on air.
+		uint64_t clockPausedAt = 0;  // When its clock was stopped; 0: running.
 	};
 
 	bool ensure();
@@ -107,6 +110,10 @@ private:
 	Deck &freeDeck();
 	void load(Deck &deck, const Cue &cue);
 	void unload(Deck &deck);
+	// The deck's source goes (to be made again of another kind).
+	void dropMedia(Deck &deck);
+	// How long a picture has been on air, its pauses left out.
+	static uint64_t clockMs(const Deck &deck);
 	void fit(Deck &deck);
 	void startEnvelope(Deck &deck, qint64 fromMs, int64_t takeMs = 0);
 	int indexOf(const Deck &deck) const;

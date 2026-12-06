@@ -40,7 +40,7 @@ void PlayerController::probeDurations()
 {
 	QVector<QPair<QString, QString>> files; // Cue id, path.
 	for (const Cue &c : rundown_.cues)
-		if (c.durationMs <= 0)
+		if (c.durationMs <= 0 && !c.isImage()) // A picture has no length.
 			files.append({c.id, c.path});
 	if (files.isEmpty())
 		return;

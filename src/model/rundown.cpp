@@ -41,6 +41,20 @@ EndAction endActionFromKey(const QString &key)
 	return EndAction::Stop;
 }
 
+bool isImageFile(const QString &path)
+{
+	static const QStringList suffixes = {QStringLiteral("png"),  QStringLiteral("jpg"), QStringLiteral("jpeg"),
+					     QStringLiteral("gif"),  QStringLiteral("bmp"), QStringLiteral("tga"),
+					     QStringLiteral("webp"), QStringLiteral("psd"), QStringLiteral("jxr")};
+	const int dot = path.lastIndexOf(QLatin1Char('.'));
+	return dot >= 0 && suffixes.contains(path.mid(dot + 1).toLower());
+}
+
+bool Cue::isImage() const
+{
+	return isImageFile(path);
+}
+
 bool Cue::operator==(const Cue &o) const
 {
 	return id == o.id && number == o.number && name == o.name && path == o.path && inMs == o.inMs &&

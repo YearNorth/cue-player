@@ -194,9 +194,41 @@ Player::Deck &Player::freeDeck()
 	return onAirDeck() == &a_ ? b_ : a_;
 }
 
+void Player::dropMedia(Deck &deck)
+{
+	if (deck.item)
+		obs_sceneitem_remove(deck.item);
+	deck.item = nullptr;
+	if (deck.media && deck.filter)
+		obs_source_filter_remove(deck.media, deck.filter);
+	obs_source_release(deck.filter);
+	obs_source_release(deck.media);
+	deck.filter = nullptr;
+	deck.media = nullptr;
+	deck.path.clear();
+}
+
+uint64_t Player::clockMs(const Deck &deck)
+{
+	if (!deck.clockStart)
+		return 0;
+	const uint64_t end = deck.clockPausedAt ? deck.clockPausedAt : os_gettime_ns();
+	return end > deck.clockStart ? (end - deck.clockStart) / 1000000 : 0;
+}
+
 void Player::load(Deck &deck, const Cue &cue)
 {
+	// A picture in OBS's Image source, anything else in its Media Source; the deck changes source
+	// when the cue's kind does.
+	const bool image = cue.isImage();
+	const char *kind = image ? "image_source" : "ffmpeg_source";
+	if (deck.media && std::strcmp(obs_source_get_id(deck.media), kind) != 0)
+		dropMedia(deck);
 	obs_data_t *settings = obs_data_create();
+	if (image) {
+		obs_data_set_string(settings, "file", cue.path.toUtf8().constData());
+		obs_data_set_bool(settings, "unload", false);
+	}
 	obs_data_set_bool(settings, "is_local_file", true);
 	obs_data_set_string(settings, "local_file", cue.path.toUtf8().constData());
 	obs_data_set_bool(settings, "looping", false);
@@ -207,14 +239,16 @@ void Player::load(Deck &deck, const Cue &cue)
 	obs_data_set_bool(settings, "hw_decode", true);
 	if (!deck.media) {
 		const QByteArray name = deck.scene == a_.scene ? "CuePlayer deck A" : "CuePlayer deck B";
-		deck.media = obs_source_create_private("ffmpeg_source", name.constData(), settings);
+		deck.media = obs_source_create_private(kind, name.constData(), settings);
 		if (deck.media) {
 			deck.item = obs_scene_add(deck.scene, deck.media);
 			// Heard only through the CuePlayer source (deck-mixer.hpp), never on its own.
-			deck.filter = envelope::attach(deck.media, indexOf(deck));
-			obs_source_set_audio_mixers(deck.media, 0);
+			if (!image) {
+				deck.filter = envelope::attach(deck.media, indexOf(deck));
+				obs_source_set_audio_mixers(deck.media, 0);
+			}
 		}
-	} else if (deck.path == cue.path) {
+	} else if (!image && deck.path == cue.path) {
 		// The same file: OBS keeps it as it is, stopped; it starts again from the top.
 		obs_source_media_restart(deck.media);
 	} else {
@@ -224,7 +258,10 @@ void Player::load(Deck &deck, const Cue &cue)
 	obs_data_release(settings);
 	deck.cue = cue;
 	deck.loaded = deck.media != nullptr;
-	deck.armed = false;
+	deck.image = image;
+	deck.armed = image; // A picture is ready at once.
+	deck.clockStart = 0;
+	deck.clockPausedAt = 0;
 	deck.playOnArm = false;
 	deck.ended = false;
 	deck.repaused = false;
@@ -339,7 +376,10 @@ void Player::take(const Cue &cue)
 	deck.cue = cue;
 	deck.ended = false;
 	deck.takeMs = takeFadeMs();
-	if (deck.armed) {
+	if (deck.image) {
+		deck.clockStart = os_gettime_ns();
+		deck.clockPausedAt = 0;
+	} else if (deck.armed) {
 		startEnvelope(deck, 0, deck.takeMs);
 		obs_source_media_play_pause(deck.media, false);
 	} else {
@@ -379,6 +419,16 @@ void Player::togglePause()
 	Deck *d = onAirDeck();
 	if (!d || !d->loaded)
 		return;
+	if (d->image) { // Its clock stops and goes on: the time it stays on air.
+		const uint64_t now = os_gettime_ns();
+		if (d->clockPausedAt) {
+			d->clockStart += now - d->clockPausedAt;
+			d->clockPausedAt = 0;
+		} else {
+			d->clockPausedAt = now;
+		}
+		return;
+	}
 	const bool playing = obs_source_media_get_state(d->media) == OBS_MEDIA_STATE_PLAYING;
 	obs_source_media_play_pause(d->media, playing);
 }
@@ -386,6 +436,11 @@ void Player::togglePause()
 void Player::hold()
 {
 	Deck *d = onAirDeck();
+	if (d && d->loaded && d->image) {
+		if (!d->clockPausedAt)
+			d->clockPausedAt = os_gettime_ns();
+		return;
+	}
 	if (d && d->loaded && obs_source_media_get_state(d->media) == OBS_MEDIA_STATE_PLAYING)
 		obs_source_media_play_pause(d->media, true);
 }
@@ -396,6 +451,11 @@ void Player::restart()
 	if (!d || !d->loaded)
 		return;
 	d->ended = false;
+	if (d->image) {
+		d->clockStart = os_gettime_ns();
+		d->clockPausedAt = 0;
+		return;
+	}
 	obs_source_media_set_time(d->media, d->cue.inMs);
 	startEnvelope(*d, 0);
 	const obs_media_state state = obs_source_media_get_state(d->media);
@@ -452,6 +512,8 @@ qint64 Player::elapsedMs() const
 	Deck *d = self->onAirDeck();
 	if (!d || !d->loaded)
 		return -1;
+	if (d->image)
+		return qint64(clockMs(*d));
 	return qMax<qint64>(0, obs_source_media_get_time(d->media) - d->cue.inMs);
 }
 
@@ -461,6 +523,8 @@ qint64 Player::remainingMs() const
 	Deck *d = self->onAirDeck();
 	if (!d || !d->loaded)
 		return -1;
+	if (d->image) // Only with an Out point: without, it stays.
+		return d->cue.outMs > 0 ? qMax<qint64>(0, d->cue.outMs - qint64(clockMs(*d))) : -1;
 	const qint64 duration = obs_source_media_get_duration(d->media);
 	const qint64 out = d->cue.outMs > 0 ? d->cue.outMs : duration;
 	if (out <= 0)
@@ -472,13 +536,15 @@ bool Player::paused() const
 {
 	auto *self = const_cast<Player *>(this);
 	Deck *d = self->onAirDeck();
+	if (d && d->loaded && d->image)
+		return d->clockPausedAt != 0;
 	return d && d->loaded && obs_source_media_get_state(d->media) == OBS_MEDIA_STATE_PAUSED;
 }
 
 qint64 Player::durationMs(const QString &cueId) const
 {
 	for (const Deck *d : {&a_, &b_})
-		if (d->loaded && d->cue.id == cueId && d->media) {
+		if (d->loaded && !d->image && d->cue.id == cueId && d->media) {
 			const qint64 ms = obs_source_media_get_duration(d->media);
 			return ms > 0 ? ms : -1;
 		}
@@ -490,7 +556,7 @@ void Player::tick()
 	mixer::pump();
 
 	for (Deck *d : {&a_, &b_})
-		if (d->loaded && !d->durationSent) {
+		if (d->loaded && !d->image && !d->durationSent) {
 			const int64_t ms = obs_source_media_get_duration(d->media);
 			if (ms > 0) {
 				d->durationSent = true;
@@ -500,7 +566,7 @@ void Player::tick()
 
 	// Arming: a media just loaded plays as soon as it opens; it is paused on its In point then.
 	for (Deck *d : {&a_, &b_}) {
-		if (!d->loaded || d->armed)
+		if (!d->loaded || d->armed || d->image)
 			continue;
 		if (obs_source_media_get_state(d->media) != OBS_MEDIA_STATE_PLAYING)
 			continue;
@@ -521,7 +587,7 @@ void Player::tick()
 	// A ready deck stays still: a media that went on playing after its pause (ffmpeg_source can
 	// miss a pause asked just as it starts) is paused again on its In point.
 	for (Deck *d : {&a_, &b_}) {
-		if (!d->loaded || !d->armed || d == onAirDeck() || d == leaving_)
+		if (!d->loaded || !d->armed || d->image || d == onAirDeck() || d == leaving_)
 			continue;
 		if (os_gettime_ns() - d->armedAt < 500'000'000) // OBS's media state follows the pause a moment later.
 			continue;
@@ -553,7 +619,11 @@ void Player::tick()
 
 	// The end of the cue on air: its Out point or the end of its file.
 	Deck *d = onAirDeck();
-	if (d && d->loaded && d->armed && !d->ended && !d->playOnArm) {
+	if (d && d->loaded && d->image && !d->ended && d->cue.outMs > 0 && d->clockStart &&
+	    clockMs(*d) >= uint64_t(d->cue.outMs)) {
+		d->ended = true;
+		Q_EMIT cueEnded(d->cue.id);
+	} else if (d && d->loaded && !d->image && d->armed && !d->ended && !d->playOnArm) {
 		const obs_media_state state = obs_source_media_get_state(d->media);
 		const qint64 at = obs_source_media_get_time(d->media);
 		if (state == OBS_MEDIA_STATE_ENDED || (d->cue.outMs > 0 && at >= d->cue.outMs)) {

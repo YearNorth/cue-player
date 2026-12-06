@@ -100,6 +100,13 @@ CueDialog::CueDialog(const Cue &cue, const QString &title, QWidget *parent) : QD
 	form->addRow(text("Cue.FadeOut"), fadeOut_);
 	form->addRow(text("Cue.Gain"), gain_);
 	form->addRow(text("Cue.End"), end_);
+	if (cue.isImage()) { // A picture: no In point, no sound; Out is how long it stays.
+		form->setRowVisible(in_, false);
+		form->setRowVisible(fadeIn_, false);
+		form->setRowVisible(fadeOut_, false);
+		form->setRowVisible(gain_, false);
+		out_->setToolTip(text("Table.ImageHold.Tip"));
+	}
 	column->addLayout(form);
 
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);

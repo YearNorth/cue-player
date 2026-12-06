@@ -372,7 +372,8 @@ QPushButton:disabled { color: #6e7180; background: #292a31; border-color: #36384
 		case FadeInColumn:
 		case FadeOutColumn: {
 			// Out: empty, 0, the word for it or the file's length itself means the end of the file.
-			const bool end = column == OutColumn && value.trimmed() == text("Table.OutEnd");
+			const bool end = column == OutColumn && (value.trimmed() == text("Table.OutEnd") ||
+								 value.trimmed() == text("Table.ImageHold"));
 			qint64 ms = end ? 0 : parseTime(value);
 			if (column == OutColumn && ms > 0) {
 				const Cue *c = controller_->rundown().cue(id);
@@ -505,17 +506,30 @@ void CueTable::rebuild()
 		file->setForeground(QFileInfo::exists(c.path) ? look::muted : look::onAir);
 		file->setToolTip(QFileInfo::exists(c.path) ? c.path : text("Table.Missing.Tip").arg(c.path));
 		table_->setItem(row, FileColumn, file);
-		table_->setItem(row, InColumn, new QTableWidgetItem(timeText(c.inMs)));
+		// A picture: no In point, no sound; Out is how long it stays on air, if it is not until the
+		// next TAKE.
+		const bool image = c.isImage();
+		auto cellFor = [image](const QString &value) {
+			auto *cell = new QTableWidgetItem(image ? QStringLiteral("—") : value);
+			if (image) {
+				cell->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+				cell->setForeground(look::muted);
+				cell->setToolTip(text("Table.Image.Tip"));
+			}
+			return cell;
+		};
+		table_->setItem(row, InColumn, cellFor(timeText(c.inMs)));
 		// Out: its time in the file; at the end of the file, the file's length (as soon as it is read).
-		auto *out = new QTableWidgetItem(c.outMs > 0 ? timeText(c.outMs)
+		auto *out = new QTableWidgetItem(c.outMs > 0     ? timeText(c.outMs)
+						 : image	   ? text("Table.ImageHold")
 						 : c.durationMs > 0 ? timeText(c.durationMs)
 								    : text("Table.OutEnd"));
 		if (c.outMs <= 0)
-			out->setToolTip(text("Table.OutEnd.Tip"));
+			out->setToolTip(text(image ? "Table.ImageHold.Tip" : "Table.OutEnd.Tip"));
 		table_->setItem(row, OutColumn, out);
-		table_->setItem(row, FadeInColumn, new QTableWidgetItem(timeText(c.fadeInMs)));
-		table_->setItem(row, FadeOutColumn, new QTableWidgetItem(timeText(c.fadeOutMs)));
-		table_->setItem(row, GainColumn, new QTableWidgetItem(gainText(c.gainDb)));
+		table_->setItem(row, FadeInColumn, cellFor(timeText(c.fadeInMs)));
+		table_->setItem(row, FadeOutColumn, cellFor(timeText(c.fadeOutMs)));
+		table_->setItem(row, GainColumn, cellFor(gainText(c.gainDb)));
 
 		auto *end = new QComboBox;
 		end->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);

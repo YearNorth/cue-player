@@ -39,6 +39,10 @@ struct Cue {
 	EndAction end = EndAction::Stop;
 	qint64 durationMs = 0; // The file's length, once read; 0: not known yet.
 
+	// A still picture (or an animated GIF): shown by OBS's Image source, no audio. It stays on air
+	// until the next TAKE or Clear; with an Out point, that long, then its end action.
+	bool isImage() const;
+
 	bool operator==(const Cue &o) const;
 	bool operator!=(const Cue &o) const { return !(*this == o); }
 };
@@ -72,6 +76,9 @@ public:
 	// nothing plays, and the cue that was on air becomes ready.
 	static Rundown fromJson(const QByteArray &json);
 };
+
+// The files OBS's Image source shows, by their extension.
+bool isImageFile(const QString &path);
 
 // A new id, unique enough for a show: time and a random part.
 QString newCueId();
