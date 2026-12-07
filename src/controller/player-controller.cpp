@@ -24,6 +24,7 @@ void PlayerController::setPlayer(Player *player)
 	if (player_) {
 		connect(player_, &Player::cueEnded, this, &PlayerController::cueEnded);
 		connect(player_, &Player::durationKnown, this, &PlayerController::setDuration);
+		connect(player_, &Player::pausedChanged, this, &PlayerController::stateChanged);
 	}
 }
 

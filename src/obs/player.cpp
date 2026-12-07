@@ -579,8 +579,10 @@ void Player::tick()
 {
 	mixer::pump();
 
+	// Only once armed: obs_source_update() changes the file at the next video tick, and until
+	// then a reused deck still gives the length of the file it had.
 	for (Deck *d : {&a_, &b_})
-		if (d->loaded && !d->image && !d->durationSent) {
+		if (d->loaded && d->armed && !d->image && !d->durationSent) {
 			const int64_t ms = obs_source_media_get_duration(d->media);
 			if (ms > 0) {
 				d->durationSent = true;
@@ -651,6 +653,12 @@ void Player::tick()
 		}
 		if (swapPending_)
 			followTransition();
+	}
+
+	// Paused or playing, once OBS has applied it: the others hear of it then.
+	if (const bool p = paused(); p != lastPaused_) {
+		lastPaused_ = p;
+		Q_EMIT pausedChanged();
 	}
 
 	// The end of the cue on air: its Out point or the end of its file.

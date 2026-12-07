@@ -78,6 +78,9 @@ Q_SIGNALS:
 	// A loaded cue's file length, as OBS reads it.
 	void durationKnown(const QString &cueId, qint64 ms);
 	void transitionStarted();
+	// The cue on air paused or played again, as OBS applies it: in its next video frame, after
+	// togglePause() has returned (libobs queues media actions), so the state read then is old.
+	void pausedChanged();
 
 private:
 	struct Deck {
@@ -133,6 +136,7 @@ private:
 	obs_source_t *transition_ = nullptr;
 	obs_source_t *destination_ = nullptr; // Where the transition is going: one of our scenes.
 	bool transitioning_ = false;
+	bool lastPaused_ = false; // paused() at the last tick, for pausedChanged().
 	bool swapPending_ = false;
 	Deck *leaving_ = nullptr; // The deck the transition running takes out: it stops at its end.
 	obs_weak_source_t *origin_ = nullptr;
