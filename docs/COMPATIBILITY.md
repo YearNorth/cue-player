@@ -10,7 +10,7 @@ Livelli di prova / test levels: **provato su hardware** (macchina vera, prodotto
 
 | Sistema / System | Pacchetto / Package | Prova / Tested | Note / Notes |
 | --- | --- | --- | --- |
-| macOS 13+ Apple Silicon, OBS 33.0.1 arm64 | `CuePlayer-0.1.0-macOS-arm64.zip` | **provato su hardware** / **tried on hardware** | Provato in OBS sul Mac di sviluppo: video, audio e immagini, TAKE e Clear con Dissolvenza, crossfade dell'audio tra due cue, pausa, fine del cue, Scaletta, file mancanti e Ricollega file. / Tried in OBS on the development Mac: videos, sounds and pictures, TAKE and Clear with Fade, the audio crossfade between two cues, pause, end actions, Rundown, missing files and Relink file. |
+| macOS 13+ Apple Silicon, OBS 33.0.1 arm64 | `CuePlayer-0.1.0-macOS-arm64.zip` | **provato su hardware** / **tried on hardware** | Provato in OBS sul Mac di sviluppo (macOS 26.4, Apple M5): video, audio e immagini, TAKE e Clear con Dissolvenza, crossfade dell'audio tra due cue, pausa, fine del cue, Scaletta, file mancanti e Ricollega file. / Tried in OBS on the development Mac (macOS 26.4, Apple M5): videos, sounds and pictures, TAKE and Clear with Fade, the audio crossfade between two cues, pause, end actions, Rundown, missing files and Relink file. |
 | Windows 10/11 x64, OBS 33.0.1 x64 | `CuePlayer-0.1.0-Windows-x64.zip` | **verifica statica** / **static check** | Non ancora provato su un PC. DLL verificata con `check-windows-dll.sh`: architettura, entry point, versione, funzioni importate presenti nelle DLL di OBS 33.0.1; Media Foundation si carica solo quando serve, così il plugin si carica anche sulle edizioni N di Windows. / Not tried on a PC yet. DLL checked with `check-windows-dll.sh`: architecture, entry point, version, imported functions present in OBS 33.0.1's DLLs; Media Foundation is loaded only when needed, so the plugin loads on Windows N editions too. |
 | Windows ARM, OBS 33.0.1 ARM64 nativo / native | `CuePlayer-0.1.0-Windows-arm64.zip` | **verifica statica** / **static check** | Come x64. / As x64. |
 | Mac Intel, Linux | — | — | Nessun pacchetto. / No package. |
@@ -19,8 +19,8 @@ Livelli di prova / test levels: **provato su hardware** (macchina vera, prodotto
 
 | Funzione / Feature | macOS | Windows x64 | Windows ARM64 |
 | --- | --- | --- | --- |
-| Comandi da remoto / Remote commands (obs-websocket 5.7.6) | **non provato** / **not tried** | **non provato** / **not tried** | **non provato** / **not tried** |
-| Cue nei preset di EasyMatrix / Cues in EasyMatrix presets (EasyMatrix 2.4.0) | **non provato** / **not tried** | **non provato** / **not tried** | **non provato** / **not tried** |
+| Comandi da remoto / Remote commands (obs-websocket 5.7.6) | **provato su hardware** / **tried on hardware**: con RemoteControl 0.2.0 in Companion 5.1.3 (`action-test.mjs`, tutte le azioni e i feedback `cp_`; tasti pronti, tempo che manca e durata uguali al pannello), 7 dicembre 2026; `scripts/remote-test.mjs` non ancora eseguito / with RemoteControl 0.2.0 in Companion 5.1.3 (`action-test.mjs`, every `cp_` action and feedback; ready buttons, time left and length matching the dock), 7 December 2026; `scripts/remote-test.mjs` not run yet | **non provato** / **not tried** | **non provato** / **not tried** |
+| Cue nei preset di EasyMatrix / Cues in EasyMatrix presets (EasyMatrix 2.4.0) | **provato su hardware** / **tried on hardware**: richiamo in Preview, TAKE, Diretta, cue con file mancante, 7 dicembre 2026 / recall in Preview, TAKE, Direct, a cue with its file missing, 7 December 2026 | **non provato** / **not tried** | **non provato** / **not tried** |
 | FlyingLayers come transizione del TAKE / FlyingLayers as the TAKE transition | **non provato** / **not tried** | **non provato** / **not tried** | **non provato** / **not tried** |
 
 ## Limiti / Limits
