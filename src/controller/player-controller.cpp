@@ -316,10 +316,14 @@ PlayerController::Outcome PlayerController::prepareCue(const QString &id)
 PlayerController::Outcome PlayerController::takeCue(const QString &id)
 {
 	if (!id.isEmpty()) {
-		if (!rundown_.cue(id))
+		const Cue *c = rundown_.cue(id);
+		if (!c)
 			return Outcome::UnknownId;
 		if (id == rundown_.onAir)
 			return Outcome::Ok; // On air already: nothing to do.
+		// Its file missing: nothing changes, not even the cue ready (the operator's).
+		if (!player_ || !QFileInfo::exists(c->path))
+			return Outcome::NotAvailable;
 		select(id);
 	} else if (!rundown_.cue(rundown_.ready)) {
 		return Outcome::NotAvailable; // Nothing ready.
@@ -394,7 +398,10 @@ void PlayerController::cueEnded(const QString &id)
 			clear();
 		} else {
 			rundown_.ready = next;
-			take();
+			if (canTake())
+				take();
+			else
+				clear(); // Its file missing: off air, as Stop, with the next one ready (red).
 		}
 		break;
 	}
