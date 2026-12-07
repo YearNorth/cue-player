@@ -4,6 +4,8 @@
 
 A Rundown of cues inside OBS Studio: the opening video, the jingle, the walk-in music, the speaker's video, the closing logo, put on air with **TAKE** and OBS's transitions. No separate playback computer.
 
+<img src="docs/images/cueplayer-panel.png" alt="The CuePlayer dock in OBS: a Rundown of six cues, the speaker's video on air with a red dot and the time left, the jingle ready with an orange dot, and the TAKE row" width="408">
+
 - **Rundown**: videos, sounds and pictures as cues. Drop files on the dock, reorder by dragging, click a cue to make it ready; **<** and **>** move the ready cue.
 - **For each cue, without touching the file**: In and Out, audio fade in and fade out, gain, and its end action: Stop, Hold, Loop or Next. A picture stays until the next TAKE, or for the time you give it.
 - **TAKE and Clear**: TAKE puts the ready cue on air and makes the next one ready; choosing another cue never changes what is on air. The ready cue is already loaded, paused on its In. The TAKE's transition is the Program's (Follow Program) or one of OBS's for CuePlayer only, [FlyingLayers](https://github.com/YearNorth/flying-layers) included; the duration is OBS's.
@@ -43,6 +45,10 @@ Restart OBS and open **Docks → CuePlayer**.
 2. Drop video, sound or picture files on the dock: each one becomes a cue.
 3. Click a cue: it is ready (orange dot). Press **TAKE**: it goes on air (red dot). **Clear** takes it off air.
 4. Set In, Out, fades, gain and end action in the **Rundown** (list icon) or with right click → **Edit…**.
+
+<img src="docs/images/cueplayer-rundown.png" alt="The CuePlayer Rundown: one cue per row with number, name, file, In, Out, audio fades, gain and end action; the cue on air in red, the ready one in orange" width="800">
+
+<img src="docs/images/cueplayer-edit.png" alt="The Edit cue window: number, name, file, In, Out, audio fade in and fade out, gain and end action" width="340">
 
 The full guide is in [English](docs/GUIDE_EN.md) and [Italian](docs/GUIDA_IT.md).
 

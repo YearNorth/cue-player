@@ -4,6 +4,8 @@
 
 Una Scaletta di cue dentro OBS Studio: il video di apertura, il jingle, la musica d'ingresso, il contributo del relatore, il logo di chiusura, mandati in onda con **TAKE** e le transizioni di OBS. Senza un computer di playback separato.
 
+<img src="docs/images/cueplayer-panel.png" alt="Il pannello di CuePlayer in OBS: una Scaletta di sei cue, il contributo del relatore in onda con il pallino rosso e il tempo che manca, il jingle pronto con il pallino arancione, e la riga del TAKE" width="408">
+
 - **Scaletta**: video, audio e immagini come cue. Trascina i file nel pannello, riordina trascinando, clicca un cue per renderlo pronto; **<** e **>** spostano il pronto.
 - **Per ogni cue, senza toccare il file**: In e Out, fade in e fade out dell'audio, gain e fine del cue: Stop, Hold, Loop o Next. Un'immagine resta fino al TAKE successivo, o per il tempo che le dai.
 - **TAKE e Clear**: TAKE manda in onda il cue pronto e rende pronto il successivo; scegliere un altro cue non cambia mai ciò che è in onda. Il cue pronto è già caricato, fermo sul suo In. La transizione del TAKE è quella del Program (Follow Program) o una di OBS solo per CuePlayer, [FlyingLayers](https://github.com/YearNorth/flying-layers) compresa; la durata è quella di OBS.
@@ -43,6 +45,10 @@ Riavvia OBS e apri **Pannelli → CuePlayer**.
 2. Trascina nel pannello file video, audio o immagini: ognuno diventa un cue.
 3. Clicca un cue: è pronto (pallino arancione). Premi **TAKE**: va in onda (pallino rosso). **Clear** lo toglie dall'onda.
 4. Imposta In, Out, fade, gain e fine del cue nella **Scaletta** (icona dell'elenco) o con il clic destro → **Modifica…**.
+
+<img src="docs/images/cueplayer-rundown.png" alt="La Scaletta di CuePlayer: un cue per riga con numero, nome, file, In, Out, fade dell'audio, gain e fine del cue; il cue in onda in rosso, il pronto in arancione" width="800">
+
+<img src="docs/images/cueplayer-edit.png" alt="La finestra Modifica cue: numero, nome, file, In, Out, fade in e fade out dell'audio, gain e fine del cue" width="340">
 
 La guida completa è in [italiano](docs/GUIDA_IT.md) e in [inglese](docs/GUIDE_EN.md).
 
