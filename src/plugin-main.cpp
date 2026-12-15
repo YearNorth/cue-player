@@ -153,9 +153,20 @@ void on_save_load(obs_data_t *data, bool saving, void *)
 
 void on_frontend_event(enum obs_frontend_event event, void *)
 {
-	// The outgoing collection's media are let go at CLEANUP, as QuickOverlay and TimeManager do.
-	if (player && event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP)
-		player->reset();
+	// The outgoing collection's media are let go at CLEANUP, as QuickOverlay and TimeManager do, and
+	// its Rundown and hotkeys too: it is saved already. A new collection is not loaded but saved at
+	// once, and would otherwise get the outgoing one's cues; one with its own has them back at load.
+	if (event == OBS_FRONTEND_EVENT_SCENE_COLLECTION_CLEANUP) {
+		if (saveSoon)
+			saveSoon->stop(); // OBS has just saved it, changes included.
+		if (controller)
+			controller->loadRundown(cueplayer::Rundown()); // Nothing to save: no configurationChanged.
+		else if (player)
+			player->reset();
+		for (const auto &c : commands)
+			if (c.id != OBS_INVALID_HOTKEY_ID)
+				obs_hotkey_load(c.id, nullptr);
+	}
 	// The panel's transition, or the Program's (chosen in OBS) with Follow Program.
 	const bool transitions = event == OBS_FRONTEND_EVENT_TRANSITION_CHANGED ||
 				 event == OBS_FRONTEND_EVENT_TRANSITION_LIST_CHANGED ||

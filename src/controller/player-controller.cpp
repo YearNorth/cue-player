@@ -191,7 +191,7 @@ void PlayerController::editCue(const Cue &cue)
 		if (cue.id == rundown_.onAir)
 			player_->updateOnAir(cue);
 		else if (cue.id == rundown_.ready)
-			player_->prepare(cue);
+			prepareReady(); // Not with its file missing, as at any other time.
 	}
 	Q_EMIT stateChanged();
 	Q_EMIT configurationChanged();

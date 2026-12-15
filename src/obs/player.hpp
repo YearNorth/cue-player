@@ -94,7 +94,13 @@ private:
 		bool playOnArm = false; // TAKE before it was armed: plays from the In point once it starts.
 		bool ended = false;   // cueEnded already sent.
 		bool repaused = false; // Paused again after its arming: logged once.
+		// Sent back to its In point (Loop, Restart): OBS applies the seek later, and until then its
+		// time is still the old one, past the Out point. Its end is not checked meanwhile.
+		bool seeking = false;
 		uint64_t armedAt = 0;  // os_gettime_ns() when it was armed.
+		// While it is ready: its media's time at the last check, and when (os_gettime_ns()); -1: none.
+		int64_t stillAt = -1;
+		uint64_t stillSince = 0;
 		QString path;          // The file its media has open.
 		bool durationSent = false;
 		bool image = false;          // A picture: OBS's Image source, its own clock.

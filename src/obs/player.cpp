@@ -10,6 +10,7 @@
 #include <util/platform.h>
 
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 namespace cueplayer {
@@ -191,7 +192,13 @@ Player::Deck *Player::onAirDeck()
 
 Player::Deck &Player::freeDeck()
 {
-	return onAirDeck() == &a_ ? b_ : a_;
+	if (Deck *onAir = onAirDeck())
+		return onAir == &a_ ? b_ : a_;
+	// Nothing on air (after a Clear or Stop): the deck that holds the cue ready, preloaded while the
+	// other one was on air, so its TAKE starts without waiting.
+	const bool aHeld = a_.loaded && &a_ != leaving_;
+	const bool bHeld = b_.loaded && &b_ != leaving_;
+	return bHeld && !aHeld ? b_ : a_;
 }
 
 void Player::dropMedia(Deck &deck)
@@ -265,6 +272,8 @@ void Player::load(Deck &deck, const Cue &cue)
 	deck.playOnArm = false;
 	deck.ended = false;
 	deck.repaused = false;
+	deck.seeking = false;
+	deck.stillAt = -1;
 	deck.durationSent = false;
 	fit(deck);
 	blog(LOG_INFO, "[cue-player] loaded cue %s: %s", cue.number.toUtf8().constData(), cue.path.toUtf8().constData());
@@ -367,8 +376,11 @@ void Player::prepare(const Cue &cue)
 	if (deck.loaded && deck.cue.id == cue.id && deck.cue.path == cue.path) {
 		const bool moved = deck.cue.inMs != cue.inMs;
 		deck.cue = cue;
-		if (moved && deck.armed)
+		if (moved && deck.armed) {
 			obs_source_media_set_time(deck.media, cue.inMs);
+			deck.armedAt = os_gettime_ns(); // Its time jumps: not a media playing on.
+			deck.stillAt = -1;
+		}
 		return;
 	}
 	load(deck, cue);
@@ -478,6 +490,7 @@ void Player::restart()
 		return;
 	}
 	obs_source_media_set_time(d->media, d->cue.inMs);
+	d->seeking = true;
 	startEnvelope(*d, 0);
 	const obs_media_state state = obs_source_media_get_state(d->media);
 	if (state == OBS_MEDIA_STATE_ENDED || state == OBS_MEDIA_STATE_STOPPED) {
@@ -610,17 +623,35 @@ void Player::tick()
 		blog(LOG_INFO, "[cue-player] armed cue %s%s", d->cue.number.toUtf8().constData(),
 		     plays ? " (on air)" : " (paused on its In point)");
 	}
-	// A ready deck stays still: a media that went on playing after its pause (ffmpeg_source can
-	// miss a pause asked just as it starts) is paused again on its In point.
+	// A ready deck stays still. ffmpeg_source can lose a pause asked just as its media starts: the
+	// media thread, still opening the file, clears it (mp_media_reset in OBS's media-playback) while
+	// the source's state already says paused, and the cue plays on unseen to the end of its file. So
+	// its time is watched as well as its state: a ready media that plays, or whose time moves, is
+	// paused again on its In point.
 	for (Deck *d : {&a_, &b_}) {
-		if (!d->loaded || !d->armed || d->image || d == onAirDeck() || d == leaving_)
+		if (!d->loaded || !d->armed || d->image || d == onAirDeck() || d == leaving_) {
+			d->stillAt = -1;
 			continue;
-		if (os_gettime_ns() - d->armedAt < 500'000'000) // OBS's media state follows the pause a moment later.
+		}
+		const uint64_t now = os_gettime_ns();
+		if (now - d->armedAt < 500'000'000) { // OBS's media state follows the pause a moment later.
+			d->stillAt = -1;
 			continue;
-		if (obs_source_media_get_state(d->media) != OBS_MEDIA_STATE_PLAYING)
+		}
+		const bool playing = obs_source_media_get_state(d->media) == OBS_MEDIA_STATE_PLAYING;
+		bool moving = false;
+		if (d->stillAt < 0 || now - d->stillSince >= 300'000'000) {
+			const int64_t at = obs_source_media_get_time(d->media);
+			moving = d->stillAt >= 0 && std::llabs(at - d->stillAt) > 100;
+			d->stillAt = at;
+			d->stillSince = now;
+		}
+		if (!playing && !moving)
 			continue;
 		obs_source_media_play_pause(d->media, true);
 		obs_source_media_set_time(d->media, d->cue.inMs);
+		d->armedAt = now; // The pause and the seek are applied a moment later.
+		d->stillAt = -1;
 		if (!d->repaused)
 			blog(LOG_INFO, "[cue-player] cue %s ready was playing: paused again on its In point",
 			     d->cue.number.toUtf8().constData());
@@ -670,7 +701,9 @@ void Player::tick()
 	} else if (d && d->loaded && !d->image && d->armed && !d->ended && !d->playOnArm) {
 		const obs_media_state state = obs_source_media_get_state(d->media);
 		const qint64 at = obs_source_media_get_time(d->media);
-		if (state == OBS_MEDIA_STATE_ENDED || (d->cue.outMs > 0 && at >= d->cue.outMs)) {
+		if (d->seeking && (d->cue.outMs <= 0 || at < d->cue.outMs))
+			d->seeking = false; // Back before its Out point: the seek is done.
+		if (state == OBS_MEDIA_STATE_ENDED || (d->cue.outMs > 0 && !d->seeking && at >= d->cue.outMs)) {
 			d->ended = true;
 			Q_EMIT cueEnded(d->cue.id);
 		}
