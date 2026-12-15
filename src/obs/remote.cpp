@@ -67,6 +67,7 @@ struct Pending {
 	std::mutex mutex;
 	std::condition_variable done;
 	bool finished = false;
+	bool abandoned = false; // The wait ended first: the work must not run any more.
 	Reply reply;
 };
 
@@ -88,9 +89,11 @@ Reply onCuesThread(Work work)
 	const bool posted = QMetaObject::invokeMethod(
 		controller,
 		[pending, guard, work] {
-			Reply reply = guard && !closing ? work(guard) : fail("not-available");
+			// The work runs holding the lock: the wait cannot end halfway through it.
 			std::lock_guard<std::mutex> lock(pending->mutex);
-			pending->reply = reply;
+			if (pending->abandoned)
+				return; // Already answered busy or not-available: nothing may be done now.
+			pending->reply = guard && !closing ? work(guard) : fail("not-available");
 			pending->finished = true;
 			pending->done.notify_all();
 		},
@@ -104,6 +107,8 @@ Reply onCuesThread(Work work)
 		pending->done.wait_for(lock, std::chrono::milliseconds(50));
 	if (pending->finished)
 		return pending->reply;
+	// Under the lock, so the work has not started: it never will, as the answer says.
+	pending->abandoned = true;
 	return fail(closing ? "not-available" : "busy");
 }
 

@@ -134,7 +134,7 @@ Le azioni (TAKE, Clear, file ricollegati) sono scritte nel log di OBS con il pre
 
 Chiudi OBS e cancella `cue-player.plugin` (macOS) o la cartella `cue-player` in `plugins` (Windows). La Scaletta resta nella collezione di scene e torna se reinstalli il plugin.
 
-## 12. Limiti della versione 0.1.1
+## 12. Limiti della versione 0.1.2
 
 - Un solo Player: un cue in onda alla volta.
 - Nessun seek: un cue parte dal suo In, e si ferma o riparte con i comandi del pannello.

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.2 — 15 dicembre 2026 · Correzioni / Fixes
+
+- **Un comando da remoto che risponde `busy` non viene più eseguito dopo.** Se l'interfaccia di OBS restava occupata più di 2 secondi (per esempio mentre carica una collezione di scene), la richiesta rispondeva `busy`, «non è stato fatto niente», ma il comando partiva lo stesso appena OBS si liberava: ripremuto il pulsante in Companion, partiva due volte. Con `Next` o `Previous` si saltavano due cue. Ora un comando che ha risposto `busy` o `not-available` non viene mai eseguito, come dice `docs/INTEGRATION.md`.
+- Provato con un programma di prova sul codice stesso (OBS occupato 3 secondi: risposta `busy` e nessun comando eseguito; OBS libero: eseguito una volta); il caso `busy` non è provato in OBS.
+
+---
+
+- **A remote command that answers `busy` is no longer carried out afterwards.** When OBS's interface stayed busy for more than 2 seconds (for example while loading a scene collection), the request answered `busy`, "nothing was done", but the command still ran as soon as OBS was free: pressed again in Companion, it ran twice. With `Next` or `Previous`, two cues were skipped. Now a command that answered `busy` or `not-available` never runs, as `docs/INTEGRATION.md` says.
+- Tried with a test program on the code itself (OBS busy for 3 seconds: `busy` and no command run; OBS free: run once); the `busy` case is not tried in OBS.
+
 ## 0.1.1 — 15 dicembre 2026 · Correzioni / Fixes
 
 - **Il cue pronto resta fermo sul suo In.** Se OBS stava ancora aprendo il file quando CuePlayer lo metteva in pausa, la pausa si perdeva e il cue pronto scorreva senza farsi vedere: al TAKE partiva a metà, finiva subito o restava fermo sull'ultimo frame. Ora CuePlayer se ne accorge e lo rimette in pausa sul suo In.

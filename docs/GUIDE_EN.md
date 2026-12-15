@@ -134,7 +134,7 @@ Actions (TAKE, Clear, relinked files) are written to OBS's log with the prefix `
 
 Close OBS and delete `cue-player.plugin` (macOS) or the `cue-player` folder in `plugins` (Windows). The Rundown stays in the scene collection and comes back if you install the plugin again.
 
-## 12. Limits of version 0.1.1
+## 12. Limits of version 0.1.2
 
 - One Player: one cue on air at a time.
 - No seek: a cue starts from its In, and stops or starts again with the dock's commands.
