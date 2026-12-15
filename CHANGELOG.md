@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.1 — 15 dicembre 2026 · Correzioni / Fixes
+
+- **Il cue pronto resta fermo sul suo In.** Se OBS stava ancora aprendo il file quando CuePlayer lo metteva in pausa, la pausa si perdeva e il cue pronto scorreva senza farsi vedere: al TAKE partiva a metà, finiva subito o restava fermo sull'ultimo frame. Ora CuePlayer se ne accorge e lo rimette in pausa sul suo In.
+- **Dopo Clear o Stop il cue pronto parte subito**: il TAKE usa il cue già caricato invece di aprire di nuovo il file.
+- **Loop con un Out**: il cue riparte una sola volta a ogni giro.
+- **Una collezione di scene nuova parte vuota**: prima riceveva la Scaletta e le hotkey della collezione aperta prima.
+- Modificare il cue pronto quando il suo file manca non lo carica più.
+- Provato in OBS 33.0.1 sul Mac; i pacchetti Windows hanno solo la verifica statica, non sono ancora provati su un PC.
+
+---
+
+- **The ready cue stays still on its In.** If OBS was still opening the file when CuePlayer paused it, the pause was lost and the ready cue played on unseen: at TAKE it started halfway, ended at once or stayed on its last frame. CuePlayer now notices and pauses it again on its In.
+- **After Clear or Stop the ready cue starts at once**: TAKE uses the cue already loaded instead of opening the file again.
+- **Loop with an Out**: the cue starts again once per loop.
+- **A new scene collection starts empty**: it used to get the Rundown and hotkeys of the collection open before.
+- Editing the ready cue while its file is missing no longer loads it.
+- Tried in OBS 33.0.1 on the Mac; the Windows packages have only the static check, they are not tried on a PC yet.
+
 ## 0.1.0 — 7 dicembre 2026 · Prima versione / First release
 
 - **Una Scaletta di cue dentro OBS**: video, audio e immagini, aggiunti trascinando i file nel pannello o con **Nuovo elemento…**, riordinati trascinando. Un clic rende pronto un cue (pallino arancione), **TAKE** lo manda in onda (pallino rosso) e il pronto passa al cue successivo. **<** e **>** spostano il pronto senza mandare in onda niente.

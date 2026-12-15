@@ -134,10 +134,11 @@ Le azioni (TAKE, Clear, file ricollegati) sono scritte nel log di OBS con il pre
 
 Chiudi OBS e cancella `cue-player.plugin` (macOS) o la cartella `cue-player` in `plugins` (Windows). La Scaletta resta nella collezione di scene e torna se reinstalli il plugin.
 
-## 12. Limiti della versione 0.1.0
+## 12. Limiti della versione 0.1.1
 
 - Un solo Player: un cue in onda alla volta.
 - Nessun seek: un cue parte dal suo In, e si ferma o riparte con i comandi del pannello.
+- Un In lontano da un keyframe del video: OBS ci arriva decodificando dal keyframe precedente, e intanto l'immagine resta ferma, alla partenza del cue e a ogni giro di Loop. Per In precisi usa file con keyframe frequenti, per esempio uno al secondo.
 - Niente waveform, niente gruppi di cue lanciati insieme, niente uscite audio separate dal mixer di OBS.
 - I cue nei preset di EasyMatrix richiedono EasyMatrix 2.4.0 o successivo (sezione 7). Nessun collegamento con MultiMonitor.
 - Windows non è ancora provato su un PC (vedi [COMPATIBILITY.md](COMPATIBILITY.md)).

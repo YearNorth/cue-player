@@ -134,10 +134,11 @@ Actions (TAKE, Clear, relinked files) are written to OBS's log with the prefix `
 
 Close OBS and delete `cue-player.plugin` (macOS) or the `cue-player` folder in `plugins` (Windows). The Rundown stays in the scene collection and comes back if you install the plugin again.
 
-## 12. Limits of version 0.1.0
+## 12. Limits of version 0.1.1
 
 - One Player: one cue on air at a time.
 - No seek: a cue starts from its In, and stops or starts again with the dock's commands.
+- An In far from a keyframe of the video: OBS gets there by decoding from the keyframe before it, and the picture stays still meanwhile, when the cue starts and at every Loop. For precise In points use files with frequent keyframes, for example one per second.
 - No waveform, no groups of cues started together, no audio outputs apart from OBS's mixer.
 - Cues in EasyMatrix presets need EasyMatrix 2.4.0 or later (section 7). No link with MultiMonitor.
 - Windows is not tried on a PC yet (see [COMPATIBILITY.md](COMPATIBILITY.md)).

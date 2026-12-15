@@ -1,6 +1,6 @@
 # CuePlayer · compatibilità / compatibility
 
-Versione / version 0.1.0 · 7 dicembre 2026
+Versione / version 0.1.1 · 15 dicembre 2026
 
 OBS di riferimento / reference OBS: **33.0.1** (compilato contro questa versione / built against this version).
 
@@ -10,9 +10,9 @@ Livelli di prova / test levels: **provato su hardware** (macchina vera, prodotto
 
 | Sistema / System | Pacchetto / Package | Prova / Tested | Note / Notes |
 | --- | --- | --- | --- |
-| macOS 13+ Apple Silicon, OBS 33.0.1 arm64 | `CuePlayer-0.1.0-macOS-arm64.zip` | **provato su hardware** / **tried on hardware** | Provato in OBS sul Mac di sviluppo (macOS 26.4, Apple M5): video, audio e immagini, TAKE e Clear con Dissolvenza, crossfade dell'audio tra due cue, pausa, fine del cue, Scaletta, file mancanti e Ricollega file. / Tried in OBS on the development Mac (macOS 26.4, Apple M5): videos, sounds and pictures, TAKE and Clear with Fade, the audio crossfade between two cues, pause, end actions, Rundown, missing files and Relink file. |
-| Windows 10/11 x64, OBS 33.0.1 x64 | `CuePlayer-0.1.0-Windows-x64.zip` | **verifica statica** / **static check** | Non ancora provato su un PC. DLL verificata con `check-windows-dll.sh`: architettura, entry point, versione, funzioni importate presenti nelle DLL di OBS 33.0.1; Media Foundation si carica solo quando serve, così il plugin si carica anche sulle edizioni N di Windows. / Not tried on a PC yet. DLL checked with `check-windows-dll.sh`: architecture, entry point, version, imported functions present in OBS 33.0.1's DLLs; Media Foundation is loaded only when needed, so the plugin loads on Windows N editions too. |
-| Windows ARM, OBS 33.0.1 ARM64 nativo / native | `CuePlayer-0.1.0-Windows-arm64.zip` | **verifica statica** / **static check** | Come x64. / As x64. |
+| macOS 13+ Apple Silicon, OBS 33.0.1 arm64 | `CuePlayer-0.1.1-macOS-arm64.zip` | **provato su hardware** / **tried on hardware** | Provato in OBS sul Mac di sviluppo (macOS 26.4, Apple M5): video, audio e immagini, TAKE e Clear con Dissolvenza, crossfade dell'audio tra due cue, pausa, fine del cue, Scaletta, file mancanti e Ricollega file; le correzioni della 0.1.1 (cue pronto in pausa, TAKE dopo Clear, Loop con Out, collezione nuova) provate il 15 dicembre 2026. / Tried in OBS on the development Mac (macOS 26.4, Apple M5): videos, sounds and pictures, TAKE and Clear with Fade, the audio crossfade between two cues, pause, end actions, Rundown, missing files and Relink file; the 0.1.1 fixes (ready cue paused, TAKE after Clear, Loop with an Out, new collection) tried on 15 December 2026. |
+| Windows 10/11 x64, OBS 33.0.1 x64 | `CuePlayer-0.1.1-Windows-x64.zip` | **verifica statica** / **static check** | Non ancora provato su un PC. DLL verificata con `check-windows-dll.sh`: architettura, entry point, versione, funzioni importate presenti nelle DLL di OBS 33.0.1; Media Foundation si carica solo quando serve, così il plugin si carica anche sulle edizioni N di Windows. / Not tried on a PC yet. DLL checked with `check-windows-dll.sh`: architecture, entry point, version, imported functions present in OBS 33.0.1's DLLs; Media Foundation is loaded only when needed, so the plugin loads on Windows N editions too. |
+| Windows ARM, OBS 33.0.1 ARM64 nativo / native | `CuePlayer-0.1.1-Windows-arm64.zip` | **verifica statica** / **static check** | Come x64. / As x64. |
 | Mac Intel, Linux | — | — | Nessun pacchetto. / No package. |
 
 ## Funzioni provate a parte / Features tried separately
